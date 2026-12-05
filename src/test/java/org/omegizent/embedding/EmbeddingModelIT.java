@@ -39,7 +39,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.omegizent.generated.jooq.Tables.EMBEDDING;
 import static org.omegizent.generated.jooq.Tables.EMBEDDING_MODEL;
 
-public class EmbeddingModelIT
+class EmbeddingModelIT
 {
     @Test
     void testCollection( @TempDir Path tempDir ) throws Exception

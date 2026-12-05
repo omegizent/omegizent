@@ -1,6 +1,6 @@
 /*
 
-Copyright 2025 Jeffrey J. Weston <jjweston@gmail.com>
+Copyright 2025-2026 Jeffrey J. Weston <jjweston@gmail.com>
 
 Licensed under the Apache License, Version 2.0 (the "License");
 you may not use this file except in compliance with the License.
@@ -18,6 +18,7 @@ limitations under the License.
 
 package org.omegizent.embedding;
 
+import org.omegizent.TestSupport;
 import org.omegizent.openai.EmbeddingApiService;
 
 import org.junit.jupiter.api.Test;
@@ -32,20 +33,28 @@ import static org.mockito.Mockito.when;
 @ExtendWith( MockitoExtension.class )
 class EmbeddingServiceTest
 {
-    private final String testString = "Test";
-
-    private final EmbeddingVector testEmbeddingVector =
-            new EmbeddingVector( 42, new ImmutableDoubleArray( new double[] { -0.75, -0.5, 0.5, 0.75 } ));
-
     @Mock private EmbeddingCacheService mockEmbeddingCacheService;
     @Mock private EmbeddingApiService   mockEmbeddingApiService;
+    @Mock private EmbeddingModel        mockEmbeddingModel;
+
+    @Test
+    void testConstructor_nullEmbeddingModel()
+    {
+        @SuppressWarnings( "DataFlowIssue" )
+        IllegalArgumentException exception = assertThrowsExactly(
+                IllegalArgumentException.class,
+                () -> new EmbeddingService( null, this.mockEmbeddingCacheService, this.mockEmbeddingApiService ));
+
+        assertEquals( "Embedding model must not be null.", exception.getMessage() );
+    }
 
     @Test
     void testConstructor_nullEmbeddingCacheService()
     {
         @SuppressWarnings( "DataFlowIssue" )
         IllegalArgumentException exception = assertThrowsExactly(
-                IllegalArgumentException.class, () -> new EmbeddingService( null, this.mockEmbeddingApiService ));
+                IllegalArgumentException.class,
+                () -> new EmbeddingService( this.mockEmbeddingModel, null, this.mockEmbeddingApiService ));
 
         assertEquals( "Embedding cache service must not be null.", exception.getMessage() );
     }
@@ -55,34 +64,53 @@ class EmbeddingServiceTest
     {
         @SuppressWarnings( "DataFlowIssue" )
         IllegalArgumentException exception = assertThrowsExactly(
-                IllegalArgumentException.class, () -> new EmbeddingService( this.mockEmbeddingCacheService, null ));
+                IllegalArgumentException.class,
+                () -> new EmbeddingService( this.mockEmbeddingModel, this.mockEmbeddingCacheService, null ));
 
         assertEquals( "Embedding API service must not be null.", exception.getMessage() );
     }
 
     @Test
-    void testGetEmbedding_cacheHit()
+    void testGetEmbedding_cacheHit_defaultEmbeddingModel()
     {
+        String input = "testGetEmbedding_cacheHit_defaultEmbeddingModel";
+        EmbeddingModel defaultEmbeddingModel = EmbeddingModel.TEXT_EMBEDDING_3_LARGE;
+
+        ImmutableDoubleArray vector = TestSupport.getVector( 4_100, defaultEmbeddingModel );
+        EmbeddingVector embeddingVector = new EmbeddingVector( 4_100, defaultEmbeddingModel, vector );
+
         EmbeddingService embeddingService =
                 new EmbeddingService( this.mockEmbeddingCacheService, this.mockEmbeddingApiService );
 
-        when( this.mockEmbeddingCacheService.getEmbedding( this.testString )).thenReturn( this.testEmbeddingVector );
-        EmbeddingVector actualEmbeddingVector = embeddingService.getEmbedding( this.testString );
-        assertEquals( this.testEmbeddingVector, actualEmbeddingVector );
+        when( this.mockEmbeddingCacheService.getEmbedding( defaultEmbeddingModel, input ))
+                .thenReturn( embeddingVector );
+
+        EmbeddingVector actualEmbeddingVector = embeddingService.getEmbedding( input );
+        assertEquals( embeddingVector, actualEmbeddingVector );
     }
 
     @Test
     void testGetEmbedding_cacheMiss()
     {
-        EmbeddingService embeddingService =
-                new EmbeddingService( this.mockEmbeddingCacheService, this.mockEmbeddingApiService );
+        String input = "testGetEmbedding_cacheMiss";
 
-        when( this.mockEmbeddingCacheService.getEmbedding( this.testString )).thenReturn( null );
-        when( this.mockEmbeddingApiService.getEmbeddingVector( this.testString )).
-                thenReturn( this.testEmbeddingVector.vector() );
-        when( this.mockEmbeddingCacheService.cacheEmbedding( this.testString, this.testEmbeddingVector.vector() ))
-                .thenReturn( this.testEmbeddingVector.id() );
-        EmbeddingVector actualEmbeddingVector = embeddingService.getEmbedding( this.testString );
-        assertEquals( this.testEmbeddingVector, actualEmbeddingVector );
+        when( this.mockEmbeddingModel.getVectorLength() ).thenReturn( 10 );
+
+        ImmutableDoubleArray vector = TestSupport.getVector( 4_200, this.mockEmbeddingModel );
+        EmbeddingVector embeddingVector = new EmbeddingVector( 4_200, this.mockEmbeddingModel, vector );
+
+        EmbeddingService embeddingService = new EmbeddingService(
+                this.mockEmbeddingModel, this.mockEmbeddingCacheService, this.mockEmbeddingApiService );
+
+        when( this.mockEmbeddingCacheService.getEmbedding( this.mockEmbeddingModel, input ))
+                .thenReturn( null );
+
+        when( this.mockEmbeddingApiService.getEmbeddingVector( this.mockEmbeddingModel, input )).thenReturn( vector );
+
+        when( this.mockEmbeddingCacheService.cacheEmbedding( this.mockEmbeddingModel, input, vector ))
+                .thenReturn( embeddingVector );
+
+        EmbeddingVector actualEmbeddingVector = embeddingService.getEmbedding( input );
+        assertEquals( embeddingVector, actualEmbeddingVector );
     }
 }

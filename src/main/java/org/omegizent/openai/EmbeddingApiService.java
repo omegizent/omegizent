@@ -19,6 +19,7 @@ limitations under the License.
 package org.omegizent.openai;
 
 import org.omegizent.ConsoleLogger;
+import org.omegizent.embedding.EmbeddingModel;
 import org.omegizent.embedding.ImmutableDoubleArray;
 
 import tools.jackson.databind.JsonNode;
@@ -33,7 +34,6 @@ public class EmbeddingApiService
 {
     private final String          taskName;
     private final String          apiEndpoint;
-    private final String          model;
     private final int             inputLimit;
     private final boolean         logApiSummary;
     private final boolean         logApiRequest;
@@ -50,19 +50,31 @@ public class EmbeddingApiService
         boolean logApiResponseHeaders = false;
         boolean logApiResponse        = false;
 
-        this( logApiSummary, logApiRequest, logApiResponseHeaders, logApiResponse,
-                openAiApiCaller, new ConsoleLogger() );
+        this(
+                logApiSummary,
+                logApiRequest,
+                logApiResponseHeaders,
+                logApiResponse,
+                openAiApiCaller,
+                new ConsoleLogger() );
     }
 
+    /**
+     * Allows the default configuration to be overridden, primarily to support testing.
+     */
     EmbeddingApiService(
-            boolean logApiSummary, boolean logApiRequest, boolean logApiResponseHeaders, boolean logApiResponse,
-            OpenAiApiCaller openAiApiCaller, ConsoleLogger consoleLogger )
+            boolean logApiSummary,
+            boolean logApiRequest,
+            boolean logApiResponseHeaders,
+            boolean logApiResponse,
+            OpenAiApiCaller openAiApiCaller,
+            ConsoleLogger consoleLogger )
     {
         if ( openAiApiCaller == null ) throw new IllegalArgumentException( "OpenAI API caller must not be null." );
+        if ( consoleLogger == null ) throw new IllegalArgumentException( "Console logger must not be null." );
 
         this.taskName              = "Embedding API Call";
         this.apiEndpoint           = "https://api.openai.com/v1/embeddings";
-        this.model                 = "text-embedding-3-small";
         this.inputLimit            = 20_000;
         this.logApiSummary         = logApiSummary;
         this.logApiRequest         = logApiRequest;
@@ -73,8 +85,9 @@ public class EmbeddingApiService
         this.consoleLogger         = consoleLogger;
     }
 
-    public ImmutableDoubleArray getEmbeddingVector( String input )
+    public ImmutableDoubleArray getEmbeddingVector( EmbeddingModel embeddingModel, String input )
     {
+        if ( embeddingModel == null ) throw new IllegalArgumentException( "Embedding model must not be null." );
         if ( input == null ) throw new IllegalArgumentException( "Input must not be null." );
         if ( input.isEmpty() ) throw new IllegalArgumentException( "Input must not be empty." );
 
@@ -89,15 +102,22 @@ public class EmbeddingApiService
 
         ObjectMapper objectMapper = new ObjectMapper();
         ObjectNode requestNode = objectMapper.createObjectNode();
-        requestNode.put( "model", this.model );
+        requestNode.put( "model", embeddingModel.getName() );
         requestNode.put( "input", input );
 
         Map< String, Integer > arraysToTrim = Map.of();
 
         JsonNode responseNode = this.openAiApiCaller.getResponse(
-                this.taskName, this.apiEndpoint, requestNode, startMessage,
-                this.logApiSummary, this.logApiRequest, this.logApiResponseHeaders, this.logApiResponse,
-                this.embeddedJsonPatterns, arraysToTrim );
+                this.taskName,
+                this.apiEndpoint,
+                requestNode,
+                startMessage,
+                this.logApiSummary,
+                this.logApiRequest,
+                this.logApiResponseHeaders,
+                this.logApiResponse,
+                this.embeddedJsonPatterns,
+                arraysToTrim );
 
         if ( this.logApiSummary )
         {

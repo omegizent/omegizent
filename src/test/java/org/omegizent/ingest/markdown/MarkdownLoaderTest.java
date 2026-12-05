@@ -18,6 +18,8 @@ limitations under the License.
 
 package org.omegizent.ingest.markdown;
 
+import org.omegizent.TestSupport;
+import org.omegizent.embedding.EmbeddingModel;
 import org.omegizent.embedding.EmbeddingService;
 import org.omegizent.embedding.EmbeddingVector;
 import org.omegizent.embedding.ImmutableDoubleArray;
@@ -44,6 +46,7 @@ class MarkdownLoaderTest
     @Mock private MarkdownSplitter mockMarkdownSplitter;
     @Mock private EmbeddingService mockEmbeddingService;
     @Mock private QdrantService    mockQdrantService;
+    @Mock private EmbeddingModel   mockEmbeddingModel;
 
     @Test
     void testConstructor_nullEmbeddingService()
@@ -83,18 +86,20 @@ class MarkdownLoaderTest
     {
         Path testPath = Paths.get( "test.md" );
 
+        when( this.mockEmbeddingModel.getVectorLength() ).thenReturn( 10 );
+
         List< String > testChunks = new LinkedList<>();
         testChunks.add( "Chunk 1" );
         testChunks.add( "Chunk 2" );
         testChunks.add( "Chunk 3" );
 
-        ImmutableDoubleArray testVector1 = new ImmutableDoubleArray( new double[] { 0.1, -0.1 } );
-        ImmutableDoubleArray testVector2 = new ImmutableDoubleArray( new double[] { 0.2, -0.2 } );
-        ImmutableDoubleArray testVector3 = new ImmutableDoubleArray( new double[] { 0.3, -0.3 } );
+        ImmutableDoubleArray testVector1 = TestSupport.getVector( 3_100, this.mockEmbeddingModel );
+        ImmutableDoubleArray testVector2 = TestSupport.getVector( 3_200, this.mockEmbeddingModel );
+        ImmutableDoubleArray testVector3 = TestSupport.getVector( 3_300, this.mockEmbeddingModel );
 
-        EmbeddingVector testEmbeddingVector1 = new EmbeddingVector( 42, testVector1 );
-        EmbeddingVector testEmbeddingVector2 = new EmbeddingVector( 13, testVector2 );
-        EmbeddingVector testEmbeddingVector3 = new EmbeddingVector( 67, testVector3 );
+        EmbeddingVector testEmbeddingVector1 = new EmbeddingVector( 3_100, this.mockEmbeddingModel, testVector1 );
+        EmbeddingVector testEmbeddingVector2 = new EmbeddingVector( 3_200, this.mockEmbeddingModel, testVector2 );
+        EmbeddingVector testEmbeddingVector3 = new EmbeddingVector( 3_300, this.mockEmbeddingModel, testVector3 );
 
         MarkdownLoader markdownLoader = new MarkdownLoader(
                 this.mockMarkdownSplitter, this.mockEmbeddingService, this.mockQdrantService );

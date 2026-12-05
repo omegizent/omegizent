@@ -19,7 +19,9 @@ limitations under the License.
 package org.omegizent.openai;
 
 import org.omegizent.ConsoleLogger;
+import org.omegizent.TestSupport;
 import org.omegizent.embedding.EmbeddingCacheService;
+import org.omegizent.embedding.EmbeddingModel;
 import org.omegizent.embedding.EmbeddingService;
 import org.omegizent.embedding.EmbeddingVector;
 import org.omegizent.embedding.ImmutableDoubleArray;
@@ -61,6 +63,7 @@ class ResponseApiServiceTest
     @Mock private EmbeddingService      mockEmbeddingService;
     @Mock private QdrantService         mockQdrantService;
     @Mock private ConsoleLogger         mockConsoleLogger;
+    @Mock private EmbeddingModel        mockEmbeddingModel;
 
     @Test
     void testConstructor_nullEmbeddingCacheService()
@@ -115,7 +118,7 @@ class ResponseApiServiceTest
     }
 
     @Test
-    void getResponse_nullQuery()
+    void testGetResponse_nullQuery()
     {
         ResponseApiService responseApiService = new ResponseApiService(
                 this.testIterationLimit, false, false, false, false, false,
@@ -130,19 +133,21 @@ class ResponseApiServiceTest
 
     @Test
     @SuppressWarnings( "ExtractMethodRecommender" )
-    void getResponse_iterationLimit()
+    void testGetResponse_iterationLimit()
     {
-        int iterationLimit = 1024;
+        int iterationLimit = 1_024;
 
         ResponseApiService responseApiService = new ResponseApiService(
                 iterationLimit, true, false, false, false, false,
                 this.mockEmbeddingCacheService, this.mockEmbeddingService, this.mockQdrantService,
                 this.mockOpenAiApiCaller, this.mockConsoleLogger );
 
+        when( this.mockEmbeddingModel.getVectorLength() ).thenReturn( 10 );
+
         String userQuery = "What is a problem with an infinite solution?";
         String functionQuery = "What is infinity plus one?";
-        ImmutableDoubleArray queryVector = new ImmutableDoubleArray( new double[] { 0.5, 0.4, 0.3, 0.2, 0.1 } );
-        EmbeddingVector queryEmbeddingVector = new EmbeddingVector( 42, queryVector );
+        ImmutableDoubleArray queryVector = TestSupport.getVector( 2_100, this.mockEmbeddingModel );
+        EmbeddingVector queryEmbeddingVector = new EmbeddingVector( 2_100, this.mockEmbeddingModel, queryVector );
         SearchResult searchResult = new SearchResult( 7, 0.5f );
         List< SearchResult > searchResults = List.of( searchResult );
         String testSearchResult = "Infinity";
@@ -177,7 +182,7 @@ class ResponseApiServiceTest
                 .thenReturn( responseNode );
 
         when( this.mockEmbeddingService.getEmbedding( functionQuery )).thenReturn( queryEmbeddingVector );
-        when( this.mockQdrantService.search( queryVector )).thenReturn( searchResults );
+        when( this.mockQdrantService.search( queryEmbeddingVector )).thenReturn( searchResults );
         when( this.mockEmbeddingCacheService.getInput( searchResult.id() )).thenReturn( testSearchResult );
 
         RuntimeException exception = assertThrowsExactly( RuntimeException.class,
@@ -203,7 +208,7 @@ class ResponseApiServiceTest
     }
 
     @Test
-    void getResponse_success()
+    void testGetResponse_success()
     {
         ResponseApiService responseApiService = new ResponseApiService(
                 this.testIterationLimit, true, false, false, false, true,
@@ -232,14 +237,16 @@ class ResponseApiServiceTest
         float  expectedSearchResulScore2a = 0.625f;
         float  expectedSearchResulScore2b = 0.125f;
 
-        ImmutableDoubleArray queryVector1 = new ImmutableDoubleArray( new double[] { 0.5, 0.4, 0.3, 0.2, 0.1 } );
-        EmbeddingVector queryEmbeddingVector1 = new EmbeddingVector( 42, queryVector1 );
+        when( this.mockEmbeddingModel.getVectorLength() ).thenReturn( 10 );
+
+        ImmutableDoubleArray queryVector1 = TestSupport.getVector( 2_200, this.mockEmbeddingModel );
+        EmbeddingVector queryEmbeddingVector1 = new EmbeddingVector( 2_200, this.mockEmbeddingModel, queryVector1 );
         List< SearchResult > searchResults1 = List.of(
                 new SearchResult( expectedSearchResultId1a, expectedSearchResulScore1a ),
                 new SearchResult( expectedSearchResultId1b, expectedSearchResulScore1b ));
 
-        ImmutableDoubleArray queryVector2 = new ImmutableDoubleArray( new double[] { 0.6, 0.5, 0.4, 0.3, 0.2 } );
-        EmbeddingVector queryEmbeddingVector2 = new EmbeddingVector( 67, queryVector2 );
+        ImmutableDoubleArray queryVector2 = TestSupport.getVector( 2_300, this.mockEmbeddingModel );
+        EmbeddingVector queryEmbeddingVector2 = new EmbeddingVector( 2_300, this.mockEmbeddingModel, queryVector2 );
         List< SearchResult > searchResults2 = List.of(
                 new SearchResult( expectedSearchResultId2a, expectedSearchResulScore2a ),
                 new SearchResult( expectedSearchResultId2b, expectedSearchResulScore2b ));
@@ -318,14 +325,14 @@ class ResponseApiServiceTest
                 } );
 
         when( this.mockEmbeddingService.getEmbedding( expectedFunctionQuery1 )).thenReturn( queryEmbeddingVector1 );
-        when( this.mockQdrantService.search( queryVector1 )).thenReturn( searchResults1 );
+        when( this.mockQdrantService.search( queryEmbeddingVector1 )).thenReturn( searchResults1 );
         when( this.mockEmbeddingCacheService.getInput( expectedSearchResultId1a ))
                 .thenReturn( expectedSearchResultText1a );
         when( this.mockEmbeddingCacheService.getInput( expectedSearchResultId1b ))
                 .thenReturn( expectedSearchResultText1b );
 
         when( this.mockEmbeddingService.getEmbedding( expectedFunctionQuery2 )).thenReturn( queryEmbeddingVector2 );
-        when( this.mockQdrantService.search( queryVector2 )).thenReturn( searchResults2 );
+        when( this.mockQdrantService.search( queryEmbeddingVector2 )).thenReturn( searchResults2 );
         when( this.mockEmbeddingCacheService.getInput( expectedSearchResultId2a ))
                 .thenReturn( expectedSearchResultText2a );
         when( this.mockEmbeddingCacheService.getInput( expectedSearchResultId2b ))
@@ -405,7 +412,7 @@ class ResponseApiServiceTest
     }
 
     @Test
-    void handleOutput_noMessage_and_noFunctionCall()
+    void testHandleOutput_noMessage_and_noFunctionCall()
     {
         ResponseApiService responseApiService = new ResponseApiService(
                 this.testIterationLimit, false, false, false, false, false,
@@ -450,17 +457,19 @@ class ResponseApiServiceTest
 
     @Test
     @SuppressWarnings( "ExtractMethodRecommender" )
-    void handleOutput_message_and_functionCall()
+    void testHandleOutput_message_and_functionCall()
     {
         ResponseApiService responseApiService = new ResponseApiService(
                 this.testIterationLimit, false, false, false, false, false,
                 this.mockEmbeddingCacheService, this.mockEmbeddingService, this.mockQdrantService,
                 this.mockOpenAiApiCaller, this.mockConsoleLogger );
 
+        when( this.mockEmbeddingModel.getVectorLength() ).thenReturn( 10 );
+
         String queryString = "What is your quest?";
         String testQuery = "Test Query";
-        ImmutableDoubleArray queryVector = new ImmutableDoubleArray( new double[] { 0.5, 0.4, 0.3, 0.2, 0.1 } );
-        EmbeddingVector queryEmbeddingVector = new EmbeddingVector( 42, queryVector );
+        ImmutableDoubleArray queryVector = TestSupport.getVector( 2_400, this.mockEmbeddingModel );
+        EmbeddingVector queryEmbeddingVector = new EmbeddingVector( 2_400, this.mockEmbeddingModel, queryVector );
         SearchResult searchResult = new SearchResult( 7, 0.5f );
         List< SearchResult > searchResults = List.of( searchResult );
         String testSearchResult = "Test Search Result";
@@ -505,7 +514,7 @@ class ResponseApiServiceTest
                 .thenReturn( responseNode );
 
         when( this.mockEmbeddingService.getEmbedding( testQuery )).thenReturn( queryEmbeddingVector );
-        when( this.mockQdrantService.search( queryVector )).thenReturn( searchResults );
+        when( this.mockQdrantService.search( queryEmbeddingVector )).thenReturn( searchResults );
         when( this.mockEmbeddingCacheService.getInput( searchResult.id() )).thenReturn( testSearchResult );
 
         RuntimeException exception = assertThrowsExactly( RuntimeException.class,
@@ -521,7 +530,7 @@ class ResponseApiServiceTest
 
     @Test
     @SuppressWarnings( "ExtractMethodRecommender" )
-    void handleOutput_noAssistantRole()
+    void testHandleOutput_noAssistantRole()
     {
         ResponseApiService responseApiService = new ResponseApiService(
                 this.testIterationLimit, false, false, false, false, false,
@@ -576,7 +585,7 @@ class ResponseApiServiceTest
 
     @Test
     @SuppressWarnings( "ExtractMethodRecommender" )
-    void handleOutput_multipleMessages()
+    void testHandleOutput_multipleMessages()
     {
         ResponseApiService responseApiService = new ResponseApiService(
                 this.testIterationLimit, false, false, false, false, false,
@@ -641,7 +650,7 @@ class ResponseApiServiceTest
 
     @Test
     @SuppressWarnings( "ExtractMethodRecommender" )
-    void handleOutput_multipleContentElements()
+    void testHandleOutput_multipleContentElements()
     {
         ResponseApiService responseApiService = new ResponseApiService(
                 this.testIterationLimit, false, false, false, false, false,
@@ -694,7 +703,7 @@ class ResponseApiServiceTest
 
     @Test
     @SuppressWarnings( "ExtractMethodRecommender" )
-    void handleFunctionCall_invalidArguments()
+    void testHandleFunctionCall_invalidArguments()
     {
         ResponseApiService responseApiService = new ResponseApiService(
                 this.testIterationLimit, false, false, false, false, false,
@@ -745,7 +754,7 @@ class ResponseApiServiceTest
 
     @Test
     @SuppressWarnings( "ExtractMethodRecommender" )
-    void handleFunctionCall_invalidFunction()
+    void testHandleFunctionCall_invalidFunction()
     {
         ResponseApiService responseApiService = new ResponseApiService(
                 this.testIterationLimit, false, false, false, false, false,
@@ -796,7 +805,7 @@ class ResponseApiServiceTest
 
     @Test
     @SuppressWarnings( "ExtractMethodRecommender" )
-    void handleSearchReadme_emptyQuery()
+    void testHandleSearchReadme_emptyQuery()
     {
         ResponseApiService responseApiService = new ResponseApiService(
                 this.testIterationLimit, false, false, false, false, false,

@@ -21,6 +21,7 @@ package org.omegizent.openai;
 import org.omegizent.TestSupport;
 import org.omegizent.TaskRunner;
 import org.omegizent.embedding.EmbeddingCacheService;
+import org.omegizent.embedding.EmbeddingModel;
 import org.omegizent.embedding.EmbeddingService;
 import org.omegizent.embedding.SQLiteConnectionFactory;
 import org.omegizent.ingest.markdown.MarkdownLoader;
@@ -39,21 +40,21 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 
 class ResponseApiServiceIT
 {
-    private final String              collectionName      = "omegizent_chunks_test";
-    private final QdrantClientFactory qdrantClientFactory = new QdrantClientFactory();
-    private final TaskRunner          taskRunner          = new TaskRunner( 200 );
+    private final String              collectionNamePrefix = "omegizent_ResponseApiServiceIT_";
+    private final EmbeddingModel      embeddingModel       = EmbeddingModel.TEXT_EMBEDDING_3_LARGE;
+    private final QdrantClientFactory qdrantClientFactory  = new QdrantClientFactory();
+    private final TaskRunner          taskRunner           = new TaskRunner( 200 );
 
     @AfterEach
     void tearDown()
     {
-        TestSupport.deleteCollection( this.qdrantClientFactory, this.collectionName, this.taskRunner );
+        String collectionName = this.collectionNamePrefix + this.embeddingModel.getName();
+        TestSupport.deleteCollection( this.qdrantClientFactory, collectionName, this.taskRunner );
     }
 
     @Test
     void testGetResponse( @TempDir Path tempDir ) throws Exception
     {
-        int collectionSize = 1_536;
-
         String query1 =
                 """
                 This is an automated integration test verifying successful integration with the OpenAI Responses API. \
@@ -88,12 +89,13 @@ class ResponseApiServiceIT
 
         try ( Connection connection = sqLiteConnectionFactory.create();
               QdrantService qdrantService = new QdrantService(
-                      this.collectionName, collectionSize, false, this.taskRunner, this.qdrantClientFactory ))
+                      this.collectionNamePrefix, false, this.taskRunner, this.qdrantClientFactory ))
         {
             OpenAiApiCaller openAiApiCaller = new OpenAiApiCaller();
             EmbeddingCacheService embeddingCacheService = new EmbeddingCacheService( DSL.using( connection ));
             EmbeddingApiService embeddingApiService = new EmbeddingApiService( openAiApiCaller );
-            EmbeddingService embeddingService = new EmbeddingService( embeddingCacheService, embeddingApiService );
+            EmbeddingService embeddingService =
+                    new EmbeddingService( this.embeddingModel, embeddingCacheService, embeddingApiService );
             ResponseApiService responseApiService =
                     new ResponseApiService( embeddingCacheService, embeddingService, qdrantService, openAiApiCaller );
 

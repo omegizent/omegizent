@@ -68,7 +68,7 @@ class Qdrant
             }
 
             EmbeddingVector queryEmbeddingVector = embeddingService.getEmbedding( queryString );
-            List< SearchResult > searchResults = qdrantService.search( queryEmbeddingVector.vector() );
+            List< SearchResult > searchResults = qdrantService.search( queryEmbeddingVector );
 
             for (  SearchResult searchResult : searchResults )
             {

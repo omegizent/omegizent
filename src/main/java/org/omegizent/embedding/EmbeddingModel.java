@@ -18,17 +18,20 @@ limitations under the License.
 
 package org.omegizent.embedding;
 
-enum EmbeddingModel
+public enum EmbeddingModel
 {
-    TEXT_EMBEDDING_3_SMALL( 1, "text-embedding-3-small" );
+    TEXT_EMBEDDING_3_SMALL( 1, "text-embedding-3-small", 1_536 ),
+    TEXT_EMBEDDING_3_LARGE( 2, "text-embedding-3-large", 3_072 );
 
     private final long   id;
     private final String name;
+    private final int    vectorLength;
 
-    EmbeddingModel( long id, String name )
+    EmbeddingModel( long id, String name, int vectorLength )
     {
-        this.id   = id;
-        this.name = name;
+        this.id           = id;
+        this.name         = name;
+        this.vectorLength = vectorLength;
     }
 
     public long getId()
@@ -39,5 +42,25 @@ enum EmbeddingModel
     public String getName()
     {
         return this.name;
+    }
+
+    public int getVectorLength()
+    {
+        return this.vectorLength;
+    }
+
+    void validateVector( ImmutableDoubleArray vector )
+    {
+        if ( vector == null ) throw new IllegalArgumentException( "Vector must not be null." );
+
+        int expectedVectorLength = this.vectorLength;
+        int actualVectorLength = vector.length();
+
+        if ( expectedVectorLength != actualVectorLength )
+        {
+            throw new IllegalArgumentException( String.format(
+                    "Vector length must match embedding model vector length. Expected: %,d, Actual: %,d",
+                    expectedVectorLength, actualVectorLength ));
+        }
     }
 }

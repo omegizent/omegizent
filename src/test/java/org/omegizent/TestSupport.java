@@ -18,6 +18,8 @@ limitations under the License.
 
 package org.omegizent;
 
+import org.omegizent.embedding.EmbeddingModel;
+import org.omegizent.embedding.ImmutableDoubleArray;
 import org.omegizent.qdrant.QdrantClientFactory;
 
 import io.qdrant.client.QdrantClient;
@@ -26,12 +28,25 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Random;
 
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 
 public class TestSupport
 {
     private TestSupport() {}
+
+    public static ImmutableDoubleArray getVector( long seed, EmbeddingModel embeddingModel )
+    {
+        int length = embeddingModel.getVectorLength();
+        if ( length <= 0 )
+            throw new IllegalArgumentException( "Embedding model vector length must be greater than zero." );
+
+        Random random = new Random( seed );
+        double[] vector = new double[ length ];
+        for ( int i = 0; i < length; i++ ) vector[ i ] = random.nextDouble( -1.0, 1.0 );
+        return new ImmutableDoubleArray( vector );
+    }
 
     public static String readInputStream( InputStream inputStream )
     {
