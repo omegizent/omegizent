@@ -18,19 +18,51 @@ limitations under the License.
 
 package org.omegizent.embedding;
 
+import org.omegizent.TestSupport;
+
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrowsExactly;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.when;
 
+@ExtendWith( MockitoExtension.class )
 class EmbeddingVectorTest
 {
-    @Test
-    void constructor_nullVector()
-    {
-        IllegalArgumentException exception = assertThrowsExactly(
-                IllegalArgumentException.class, () -> new EmbeddingVector( 1, null ));
+    @Mock private EmbeddingModel mockEmbeddingModel;
 
-        assertEquals( "Vector must not be null.", exception.getMessage() );
+    @Test
+    void testConstructor_nullEmbeddingModel()
+    {
+        when( this.mockEmbeddingModel.getVectorLength() ).thenReturn( 10 );
+
+        long testId = 67;
+        ImmutableDoubleArray testVector = TestSupport.getVector( testId, this.mockEmbeddingModel );
+
+        IllegalArgumentException exception = assertThrowsExactly(
+                IllegalArgumentException.class,
+                () -> new EmbeddingVector( testId, null, testVector ));
+
+        assertEquals( "Embedding model must not be null.", exception.getMessage() );
+    }
+
+    @Test
+    void testConstructor_invalidVector()
+    {
+        IllegalArgumentException expectedException = new IllegalArgumentException( "Test Validation Failure" );
+        ImmutableDoubleArray testVector = new ImmutableDoubleArray( new double[] {} );
+
+        doThrow( expectedException ).when( this.mockEmbeddingModel ).validateVector( testVector );
+
+        IllegalArgumentException actualException = assertThrowsExactly(
+                IllegalArgumentException.class,
+                () -> new EmbeddingVector( 42, this.mockEmbeddingModel, testVector ));
+
+        assertSame( expectedException, actualException );
     }
 }

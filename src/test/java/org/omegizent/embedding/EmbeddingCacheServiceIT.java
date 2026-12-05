@@ -18,8 +18,9 @@ limitations under the License.
 
 package org.omegizent.embedding;
 
+import org.omegizent.TestSupport;
+
 import org.jooq.impl.DSL;
-import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -27,6 +28,8 @@ import java.nio.file.Path;
 import java.sql.Connection;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrowsExactly;
 
 class EmbeddingCacheServiceIT
@@ -34,24 +37,60 @@ class EmbeddingCacheServiceIT
     @Test
     void testCache( @TempDir Path tempDir ) throws Exception
     {
-        String testInput = "This is a test input.";
-        ImmutableDoubleArray testVector = new ImmutableDoubleArray( new double[] { -0.75, -0.5, 0.5, 0.75 } );
+        String input = "Integration Test Input";
+        EmbeddingModel smallModel = EmbeddingModel.TEXT_EMBEDDING_3_SMALL;
+        EmbeddingModel largeModel = EmbeddingModel.TEXT_EMBEDDING_3_LARGE;
+        ImmutableDoubleArray smallVector = TestSupport.getVector( 10, smallModel );
+        ImmutableDoubleArray largeVector = TestSupport.getVector( 20, largeModel );
         SQLiteConnectionFactory sqLiteConnectionFactory = new SQLiteConnectionFactory( tempDir );
 
         try ( Connection connection = sqLiteConnectionFactory.create() )
         {
             EmbeddingCacheService embeddingCacheService = new EmbeddingCacheService( DSL.using( connection ));
-            Assertions.assertNull( embeddingCacheService.getEmbedding( testInput ));
-            long id = embeddingCacheService.cacheEmbedding( testInput, testVector );
-            assertEquals( testInput, embeddingCacheService.getInput( id ));
-            EmbeddingVector expectedEmbeddingVector = new EmbeddingVector( id, testVector );
-            EmbeddingVector cachedEmbeddingVector = embeddingCacheService.getEmbedding( testInput );
-            assertEquals( expectedEmbeddingVector, cachedEmbeddingVector );
 
-            IllegalArgumentException exception = assertThrowsExactly( IllegalArgumentException.class,
-                    () -> embeddingCacheService.cacheEmbedding( testInput, testVector ));
+            // verify null result when getting embeddings prior to caching
+            assertNull( embeddingCacheService.getEmbedding( smallModel, input ));
+            assertNull( embeddingCacheService.getEmbedding( largeModel, input ));
 
-            assertEquals( "Input must not be a duplicate.", exception.getMessage() );
+            // verify correct result when caching embedding using small model
+            EmbeddingVector insertedSmallEmbedding =
+                    embeddingCacheService.cacheEmbedding( smallModel, input, smallVector );
+            EmbeddingVector expectedSmallEmbedding =
+                    new EmbeddingVector( insertedSmallEmbedding.id(), smallModel, smallVector );
+            assertEquals( expectedSmallEmbedding, insertedSmallEmbedding );
+
+            // verify null result when getting embedding using large model after caching embedding using small model
+            assertNull( embeddingCacheService.getEmbedding( largeModel, input ));
+
+            // verify correct result when caching embedding using large model
+            EmbeddingVector insertedLargeEmbedding =
+                    embeddingCacheService.cacheEmbedding( largeModel, input, largeVector );
+            EmbeddingVector expectedLargeEmbedding =
+                    new EmbeddingVector( insertedLargeEmbedding.id(), largeModel, largeVector );
+            assertEquals( expectedLargeEmbedding, insertedLargeEmbedding );
+
+            // verify small embedding id differs from large embedding id
+            assertNotEquals( insertedSmallEmbedding.id(), insertedLargeEmbedding.id() );
+
+            // verify correct result when getting input using either embedding id
+            assertEquals( input, embeddingCacheService.getInput( insertedSmallEmbedding.id() ));
+            assertEquals( input, embeddingCacheService.getInput( insertedLargeEmbedding.id() ));
+
+            // verify correct result when getting embedding using either model
+            assertEquals( expectedSmallEmbedding, embeddingCacheService.getEmbedding( smallModel, input ));
+            assertEquals( expectedLargeEmbedding, embeddingCacheService.getEmbedding( largeModel, input ));
+
+            // verify exception thrown when caching duplicate embedding using small model
+            IllegalArgumentException smallException = assertThrowsExactly(
+                    IllegalArgumentException.class,
+                    () -> embeddingCacheService.cacheEmbedding( smallModel, input, smallVector ));
+            assertEquals( "Input must not be a duplicate.", smallException.getMessage() );
+
+            // verify exception thrown when caching duplicate embedding using large model
+            IllegalArgumentException largeException = assertThrowsExactly(
+                    IllegalArgumentException.class,
+                    () -> embeddingCacheService.cacheEmbedding( largeModel, input, largeVector ));
+            assertEquals( "Input must not be a duplicate.", largeException.getMessage() );
         }
     }
 }

@@ -19,11 +19,13 @@ limitations under the License.
 package org.omegizent.openai;
 
 import org.omegizent.TestSupport;
+import org.omegizent.embedding.EmbeddingModel;
 import org.omegizent.embedding.ImmutableDoubleArray;
 
 import org.junit.jupiter.api.Test;
 
 import java.io.InputStream;
+import java.util.Arrays;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -33,10 +35,18 @@ class EmbeddingApiServiceIT
     @Test
     void testGetEmbeddingVector() throws Exception
     {
+        for ( EmbeddingModel embeddingModel : EmbeddingModel.values() ) this.checkEmbeddingModel( embeddingModel );
+    }
+
+    private void checkEmbeddingModel( EmbeddingModel embeddingModel ) throws Exception
+    {
+        System.out.println();
+        System.out.println( embeddingModel.getName() );
+
         String input = "This is an automated integration test for calling the OpenAI Embedding API.";
         double similarityThreshold = 0.99999;
 
-        String resourceName = this.getClass().getSimpleName() + ".json";
+        String resourceName = this.getClass().getSimpleName() + "-" + embeddingModel.getName() + ".json";
 
         ImmutableDoubleArray expectedVector;
         try ( InputStream resourceStream = this.getClass().getResourceAsStream( resourceName ))
@@ -46,12 +56,17 @@ class EmbeddingApiServiceIT
 
         OpenAiApiCaller openAiApiCaller = new OpenAiApiCaller();
         EmbeddingApiService embeddingApiService = new EmbeddingApiService( openAiApiCaller );
-        ImmutableDoubleArray actualVector = embeddingApiService.getEmbeddingVector( input );
+        ImmutableDoubleArray actualVector = embeddingApiService.getEmbeddingVector( embeddingModel, input );
 
-        assertEquals( expectedVector.length(), actualVector.length(), "Vector Length" );
+        double[] expectedArray = expectedVector.getArray();
+        double[] actualArray = actualVector.getArray();
 
-        double similarity = this.cosineSimilarity( expectedVector.getArray(), actualVector.getArray() );
-        System.out.printf( "Cosine Similarity: %.10f%n", similarity );
+        assertEquals( embeddingModel.getVectorLength(), expectedArray.length, "Expected Vector Length" );
+        assertEquals( embeddingModel.getVectorLength(), actualArray.length,   "Actual Vector Length"   );
+
+        double similarity = this.cosineSimilarity( expectedArray, actualArray );
+        int hashCode = Arrays.hashCode( actualArray );
+        System.out.printf( "Cosine Similarity: %.10f, Hash Code: %d%n", similarity, hashCode );
         assertThat( similarity ).as( "Cosine Similarity" ).isGreaterThanOrEqualTo( similarityThreshold );
     }
 

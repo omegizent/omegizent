@@ -19,6 +19,7 @@ limitations under the License.
 package org.omegizent.embedding;
 
 import org.omegizent.ConsoleLogger;
+import org.omegizent.TestSupport;
 import org.omegizent.generated.jooq.tables.records.EmbeddingRecord;
 
 import org.jooq.DSLContext;
@@ -33,7 +34,9 @@ import java.math.BigInteger;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrowsExactly;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
@@ -42,11 +45,9 @@ import static org.omegizent.generated.jooq.Tables.EMBEDDING;
 @ExtendWith( MockitoExtension.class )
 class EmbeddingCacheServiceTest
 {
-    private final EmbeddingVector testEmbeddingVector =
-            new EmbeddingVector( 42, new ImmutableDoubleArray( new double[] { -0.75, -0.5, 0.5, 0.75 } ));
-
     @Mock private DSLContext                                                 mockDSLContext;
     @Mock private ConsoleLogger                                              mockConsoleLogger;
+    @Mock private EmbeddingModel                                             mockEmbeddingModel;
     @Mock private InsertValuesStep3< EmbeddingRecord, Long, String, String > mockInsertValuesStep3;
     @Mock private InsertReturningStep< EmbeddingRecord >                     mockReturningStep;
 
@@ -54,10 +55,37 @@ class EmbeddingCacheServiceTest
     void testConstructor_nullDSLContext()
     {
         @SuppressWarnings( "DataFlowIssue" )
-        IllegalArgumentException exception = assertThrowsExactly( IllegalArgumentException.class,
+        IllegalArgumentException exception = assertThrowsExactly(
+                IllegalArgumentException.class,
                 () -> new EmbeddingCacheService( false, null, this.mockConsoleLogger ));
 
         assertEquals( "DSL context must not be null.", exception.getMessage() );
+    }
+
+    @Test
+    void testConstructor_nullConsoleLogger()
+    {
+        @SuppressWarnings( "DataFlowIssue" )
+        IllegalArgumentException exception = assertThrowsExactly(
+                IllegalArgumentException.class,
+                () -> new EmbeddingCacheService( false, this.mockDSLContext, null ));
+
+        assertEquals( "Console logger must not be null.", exception.getMessage() );
+    }
+
+    @Test
+    void testGetEmbedding_nullEmbeddingModel()
+    {
+        String testInput = "Null Embedding Model";
+
+        EmbeddingCacheService embeddingCacheService =
+                new EmbeddingCacheService( false, this.mockDSLContext, this.mockConsoleLogger );
+
+        IllegalArgumentException exception = assertThrowsExactly(
+                IllegalArgumentException.class,
+                () -> embeddingCacheService.getEmbedding( null, testInput ));
+
+        assertEquals( "Embedding model must not be null.", exception.getMessage() );
     }
 
     @Test
@@ -66,8 +94,9 @@ class EmbeddingCacheServiceTest
         EmbeddingCacheService embeddingCacheService =
                 new EmbeddingCacheService( false, this.mockDSLContext, this.mockConsoleLogger );
 
-        IllegalArgumentException exception = assertThrowsExactly( IllegalArgumentException.class,
-                () -> embeddingCacheService.getEmbedding( null ));
+        IllegalArgumentException exception = assertThrowsExactly(
+                IllegalArgumentException.class,
+                () -> embeddingCacheService.getEmbedding( this.mockEmbeddingModel, null ));
 
         assertEquals( "Input must not be null.", exception.getMessage() );
     }
@@ -75,11 +104,14 @@ class EmbeddingCacheServiceTest
     @Test
     void testGetEmbedding_emptyInput()
     {
+        String testInput = "";
+
         EmbeddingCacheService embeddingCacheService =
                 new EmbeddingCacheService( false, this.mockDSLContext, this.mockConsoleLogger );
 
-        IllegalArgumentException exception = assertThrowsExactly( IllegalArgumentException.class,
-                () -> embeddingCacheService.getEmbedding( "" ));
+        IllegalArgumentException exception = assertThrowsExactly(
+                IllegalArgumentException.class,
+                () -> embeddingCacheService.getEmbedding( this.mockEmbeddingModel, testInput ));
 
         assertEquals( "Input must not be empty.", exception.getMessage() );
     }
@@ -87,51 +119,79 @@ class EmbeddingCacheServiceTest
     @Test
     void testGetEmbedding_cacheHit()
     {
-        String testInput = "Test";
+        when( this.mockEmbeddingModel.getId() ).thenReturn( 100L );
+        when( this.mockEmbeddingModel.getVectorLength() ).thenReturn( 10 );
 
-        EmbeddingRecord testEmbeddingRecord = new EmbeddingRecord(
-                this.testEmbeddingVector.id(),
-                EmbeddingModel.TEXT_EMBEDDING_3_SMALL.getId(),
-                testInput,
-                this.testEmbeddingVector.vector().toString() );
+        long testId = 42;
+        String testInput = "Cache Hit";
+        ImmutableDoubleArray testVector = TestSupport.getVector( testId, this.mockEmbeddingModel );
+        EmbeddingVector testEmbeddingVector = new EmbeddingVector( testId, this.mockEmbeddingModel, testVector );
+
+        EmbeddingRecord testEmbeddingRecord =
+                new EmbeddingRecord( testId, this.mockEmbeddingModel.getId(), testInput, testVector.toString() );
 
         when( this.mockDSLContext.fetchOne(
                         EMBEDDING,
-                        EMBEDDING.EMBEDDING_MODEL_ID.eq( EmbeddingModel.TEXT_EMBEDDING_3_SMALL.getId() ),
+                        EMBEDDING.EMBEDDING_MODEL_ID.eq( this.mockEmbeddingModel.getId() ),
                         EMBEDDING.INPUT.eq( testInput )))
                 .thenReturn( testEmbeddingRecord );
 
         EmbeddingCacheService embeddingCacheService =
                 new EmbeddingCacheService( false, this.mockDSLContext, this.mockConsoleLogger );
 
-        assertEquals( this.testEmbeddingVector, embeddingCacheService.getEmbedding( testInput ));
+        assertEquals( testEmbeddingVector, embeddingCacheService.getEmbedding( this.mockEmbeddingModel, testInput ));
     }
 
     @Test
     void testGetEmbedding_cacheMiss()
     {
-        String testInput = "Test";
+        when( this.mockEmbeddingModel.getId() ).thenReturn( 200L );
+
+        String testInput = "Cache Miss";
 
         when( this.mockDSLContext.fetchOne(
                         EMBEDDING,
-                        EMBEDDING.EMBEDDING_MODEL_ID.eq( EmbeddingModel.TEXT_EMBEDDING_3_SMALL.getId() ),
+                        EMBEDDING.EMBEDDING_MODEL_ID.eq( this.mockEmbeddingModel.getId() ),
                         EMBEDDING.INPUT.eq( testInput )))
                 .thenReturn( null );
 
         EmbeddingCacheService embeddingCacheService =
                 new EmbeddingCacheService( false, this.mockDSLContext, this.mockConsoleLogger );
 
-        assertNull( embeddingCacheService.getEmbedding( testInput ));
+        assertNull( embeddingCacheService.getEmbedding( this.mockEmbeddingModel, testInput ));
+    }
+
+    @Test
+    void testCacheEmbedding_nullEmbeddingModel()
+    {
+        when( this.mockEmbeddingModel.getVectorLength() ).thenReturn( 10 );
+
+        ImmutableDoubleArray testVector = TestSupport.getVector( 67, this.mockEmbeddingModel );
+        String testInput = "Null Embedding Model";
+
+        EmbeddingCacheService embeddingCacheService =
+                new EmbeddingCacheService( false, this.mockDSLContext, this.mockConsoleLogger );
+
+        IllegalArgumentException exception = assertThrowsExactly(
+                IllegalArgumentException.class,
+                () -> embeddingCacheService.cacheEmbedding( null, testInput, testVector ));
+
+        assertEquals( "Embedding model must not be null.", exception.getMessage() );
     }
 
     @Test
     void testCacheEmbedding_nullInput()
     {
+        when( this.mockEmbeddingModel.getVectorLength() ).thenReturn( 10 );
+
+        ImmutableDoubleArray testVector = TestSupport.getVector( 420, this.mockEmbeddingModel );
+
         EmbeddingCacheService embeddingCacheService =
                 new EmbeddingCacheService( false, this.mockDSLContext, this.mockConsoleLogger );
 
-        IllegalArgumentException exception = assertThrowsExactly( IllegalArgumentException.class,
-                () -> embeddingCacheService.cacheEmbedding( null, this.testEmbeddingVector.vector() ));
+        IllegalArgumentException exception = assertThrowsExactly(
+                IllegalArgumentException.class,
+                () -> embeddingCacheService.cacheEmbedding( this.mockEmbeddingModel, null, testVector ));
 
         assertEquals( "Input must not be null.", exception.getMessage() );
     }
@@ -139,52 +199,58 @@ class EmbeddingCacheServiceTest
     @Test
     void testCacheEmbedding_emptyInput()
     {
+        when( this.mockEmbeddingModel.getVectorLength() ).thenReturn( 10 );
+
+        ImmutableDoubleArray testVector = TestSupport.getVector( 123, this.mockEmbeddingModel );
+        String testInput = "";
+
         EmbeddingCacheService embeddingCacheService =
                 new EmbeddingCacheService( false, this.mockDSLContext, this.mockConsoleLogger );
 
-        IllegalArgumentException exception = assertThrowsExactly( IllegalArgumentException.class,
-                () -> embeddingCacheService.cacheEmbedding( "", this.testEmbeddingVector.vector() ));
+        IllegalArgumentException exception = assertThrowsExactly(
+                IllegalArgumentException.class,
+                () -> embeddingCacheService.cacheEmbedding( this.mockEmbeddingModel, testInput, testVector ));
 
         assertEquals( "Input must not be empty.", exception.getMessage() );
     }
 
     @Test
-    void testCacheEmbedding_nullVector()
+    void testCacheEmbedding_invalidVector()
     {
+        IllegalArgumentException expectedException = new IllegalArgumentException( "Test Validation Failure" );
+        ImmutableDoubleArray testVector = new ImmutableDoubleArray( new double[] {} );
+        String testInput = "Invalid Vector";
+
         EmbeddingCacheService embeddingCacheService =
                 new EmbeddingCacheService( false, this.mockDSLContext, this.mockConsoleLogger );
 
-        IllegalArgumentException exception = assertThrowsExactly( IllegalArgumentException.class,
-                () -> embeddingCacheService.cacheEmbedding( "Test", null ));
+        doThrow( expectedException ).when( this.mockEmbeddingModel ).validateVector( testVector );
 
-        assertEquals( "Vector must not be null.", exception.getMessage() );
-    }
+        IllegalArgumentException actualException = assertThrowsExactly(
+                IllegalArgumentException.class,
+                () -> embeddingCacheService.cacheEmbedding( this.mockEmbeddingModel, testInput, testVector ));
 
-    @Test
-    void testCacheEmbedding_emptyVector()
-    {
-        EmbeddingCacheService embeddingCacheService =
-                new EmbeddingCacheService( false, this.mockDSLContext, this.mockConsoleLogger );
-
-        IllegalArgumentException exception = assertThrowsExactly( IllegalArgumentException.class,
-                () -> embeddingCacheService.cacheEmbedding( "Test", new ImmutableDoubleArray( new double[] {} )));
-
-        assertEquals( "Vector must not be empty.", exception.getMessage() );
+        assertSame( expectedException, actualException );
     }
 
     @Test
     void testCacheEmbedding_duplicate()
     {
-        String testInput = "Test";
+        when( this.mockEmbeddingModel.getId() ).thenReturn( 300L );
+        when( this.mockEmbeddingModel.getVectorLength() ).thenReturn( 10 );
 
-        this.mockCacheEmbedding( testInput );
+        ImmutableDoubleArray testVector = TestSupport.getVector( 456, this.mockEmbeddingModel );
+        String testInput = "Duplicate Input";
+
+        this.mockCacheEmbedding( this.mockEmbeddingModel, testInput, testVector );
         when( this.mockReturningStep.execute() ).thenReturn( 0 );
 
         EmbeddingCacheService embeddingCacheService =
                 new EmbeddingCacheService( false, this.mockDSLContext, this.mockConsoleLogger );
 
-        IllegalArgumentException exception = assertThrowsExactly( IllegalArgumentException.class,
-                () -> embeddingCacheService.cacheEmbedding( testInput, this.testEmbeddingVector.vector() ));
+        IllegalArgumentException exception = assertThrowsExactly(
+                IllegalArgumentException.class,
+                () -> embeddingCacheService.cacheEmbedding( this.mockEmbeddingModel, testInput, testVector ));
 
         assertEquals( "Input must not be a duplicate.", exception.getMessage() );
     }
@@ -192,17 +258,25 @@ class EmbeddingCacheServiceTest
     @Test
     void testCacheEmbedding_success()
     {
-        String testInput = "Test";
-        long testId = 1_042;
+        when( this.mockEmbeddingModel.getId() ).thenReturn( 400L );
+        when( this.mockEmbeddingModel.getVectorLength() ).thenReturn( 10 );
 
-        this.mockCacheEmbedding( testInput );
+        long testId = 1_042;
+        ImmutableDoubleArray testVector = TestSupport.getVector( testId, this.mockEmbeddingModel );
+        String testInput = "Cache Embedding Success";
+
+        this.mockCacheEmbedding( this.mockEmbeddingModel, testInput, testVector );
         when( this.mockReturningStep.execute() ).thenReturn( 1 );
         when( this.mockDSLContext.lastID() ).thenReturn( BigInteger.valueOf( testId ));
 
         EmbeddingCacheService embeddingCacheService =
                 new EmbeddingCacheService( true, this.mockDSLContext, this.mockConsoleLogger );
 
-        assertEquals( testId, embeddingCacheService.cacheEmbedding( testInput, this.testEmbeddingVector.vector() ));
+        EmbeddingVector expectedEmbeddingVector = new EmbeddingVector( testId, this.mockEmbeddingModel, testVector );
+        EmbeddingVector actualEmbeddingVector =
+                embeddingCacheService.cacheEmbedding( this.mockEmbeddingModel, testInput, testVector );
+
+        assertEquals( expectedEmbeddingVector, actualEmbeddingVector );
 
         verify( this.mockConsoleLogger ).println( "Cache New Embedding, ID: 1,042" );
         verifyNoMoreInteractions( this.mockConsoleLogger );
@@ -218,7 +292,8 @@ class EmbeddingCacheServiceTest
         EmbeddingCacheService embeddingCacheService =
                 new EmbeddingCacheService( false, this.mockDSLContext, this.mockConsoleLogger );
 
-        RuntimeException exception = assertThrowsExactly( RuntimeException.class,
+        RuntimeException exception = assertThrowsExactly(
+                RuntimeException.class,
                 () -> embeddingCacheService.getInput( testId ));
 
         assertEquals( "Unable to find embedding with id: 1,234", exception.getMessage() );
@@ -238,7 +313,7 @@ class EmbeddingCacheServiceTest
         assertEquals( testInput, embeddingCacheService.getInput( testId ));
     }
 
-    private void mockCacheEmbedding( String input )
+    private void mockCacheEmbedding( EmbeddingModel embeddingModel, String input, ImmutableDoubleArray vector )
     {
         when( this.mockDSLContext.insertInto(
                         EMBEDDING,
@@ -247,10 +322,7 @@ class EmbeddingCacheServiceTest
                         EMBEDDING.VECTOR ))
                 .thenReturn( this.mockInsertValuesStep3 );
 
-        when( this.mockInsertValuesStep3.values(
-                        EmbeddingModel.TEXT_EMBEDDING_3_SMALL.getId(),
-                        input,
-                        this.testEmbeddingVector.vector().toString() ))
+        when( this.mockInsertValuesStep3.values( embeddingModel.getId(), input, vector.toString() ))
                 .thenReturn( this.mockInsertValuesStep3 );
 
         when( this.mockInsertValuesStep3.onDuplicateKeyIgnore() ).thenReturn( this.mockReturningStep );

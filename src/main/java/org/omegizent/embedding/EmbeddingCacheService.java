@@ -38,39 +38,46 @@ public class EmbeddingCacheService
         this( logSummary, dslContext, new ConsoleLogger() );
     }
 
+    /**
+     * Allows the default configuration to be overridden, primarily to support testing.
+     */
     EmbeddingCacheService( boolean logSummary, DSLContext dslContext, ConsoleLogger consoleLogger )
     {
         if ( dslContext == null ) throw new IllegalArgumentException( "DSL context must not be null." );
+        if ( consoleLogger == null ) throw new IllegalArgumentException( "Console logger must not be null." );
 
         this.logSummary    = logSummary;
         this.dslContext    = dslContext;
         this.consoleLogger = consoleLogger;
     }
 
-    EmbeddingVector getEmbedding( String input )
+    EmbeddingVector getEmbedding( EmbeddingModel embeddingModel, String input )
     {
+        if ( embeddingModel == null ) throw new IllegalArgumentException( "Embedding model must not be null." );
         if ( input == null ) throw new IllegalArgumentException( "Input must not be null." );
         if ( input.isEmpty() ) throw new IllegalArgumentException( "Input must not be empty." );
 
         EmbeddingRecord embeddingRecord = this.dslContext.fetchOne(
                 EMBEDDING,
-                EMBEDDING.EMBEDDING_MODEL_ID.eq( EmbeddingModel.TEXT_EMBEDDING_3_SMALL.getId() ),
+                EMBEDDING.EMBEDDING_MODEL_ID.eq( embeddingModel.getId() ),
                 EMBEDDING.INPUT.eq( input ));
+
         if ( embeddingRecord == null ) return null;
-        return new EmbeddingVector( embeddingRecord.getId(), new ImmutableDoubleArray( embeddingRecord.getVector() ));
+
+        return new EmbeddingVector(
+                embeddingRecord.getId(), embeddingModel, new ImmutableDoubleArray( embeddingRecord.getVector() ));
     }
 
-    long cacheEmbedding( String input, ImmutableDoubleArray vector )
+    EmbeddingVector cacheEmbedding( EmbeddingModel embeddingModel, String input, ImmutableDoubleArray vector )
     {
+        if ( embeddingModel == null ) throw new IllegalArgumentException( "Embedding model must not be null." );
         if ( input == null ) throw new IllegalArgumentException( "Input must not be null." );
         if ( input.isEmpty() ) throw new IllegalArgumentException( "Input must not be empty." );
-
-        if ( vector == null ) throw new IllegalArgumentException( "Vector must not be null." );
-        if ( vector.length() == 0 ) throw new IllegalArgumentException( "Vector must not be empty." );
+        embeddingModel.validateVector( vector );
 
         int rowCount = this.dslContext
                 .insertInto( EMBEDDING, EMBEDDING.EMBEDDING_MODEL_ID, EMBEDDING.INPUT, EMBEDDING.VECTOR )
-                .values( EmbeddingModel.TEXT_EMBEDDING_3_SMALL.getId(), input, vector.toString() )
+                .values( embeddingModel.getId(), input, vector.toString() )
                 .onDuplicateKeyIgnore()
                 .execute();
 
@@ -78,7 +85,8 @@ public class EmbeddingCacheService
 
         long id = this.dslContext.lastID().longValueExact();
         if ( this.logSummary ) this.consoleLogger.println( String.format( "Cache New Embedding, ID: %,d", id ));
-        return id;
+
+        return new EmbeddingVector( id, embeddingModel, vector );
     }
 
     public String getInput( long id )

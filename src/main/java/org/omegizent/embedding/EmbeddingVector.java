@@ -1,6 +1,6 @@
 /*
 
-Copyright 2025 Jeffrey J. Weston <jjweston@gmail.com>
+Copyright 2025-2026 Jeffrey J. Weston <jjweston@gmail.com>
 
 Licensed under the Apache License, Version 2.0 (the "License");
 you may not use this file except in compliance with the License.
@@ -18,10 +18,11 @@ limitations under the License.
 
 package org.omegizent.embedding;
 
-public record EmbeddingVector( long id, ImmutableDoubleArray vector )
+public record EmbeddingVector( long id, EmbeddingModel embeddingModel, ImmutableDoubleArray vector )
 {
     public EmbeddingVector
     {
-        if ( vector == null ) throw new IllegalArgumentException( "Vector must not be null." );
+        if ( embeddingModel == null ) throw new IllegalArgumentException( "Embedding model must not be null." );
+        embeddingModel.validateVector( vector );
     }
 }

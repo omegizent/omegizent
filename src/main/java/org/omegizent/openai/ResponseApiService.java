@@ -329,7 +329,7 @@ public class ResponseApiService
         }
 
         EmbeddingVector queryEmbeddingVector = this.embeddingService.getEmbedding( query );
-        List< SearchResult > searchResults = this.qdrantService.search( queryEmbeddingVector.vector() );
+        List< SearchResult > searchResults = this.qdrantService.search( queryEmbeddingVector );
 
         int maxIdLength = !this.logFunctionCalls ? 1 : searchResults.stream()
                 .mapToInt( searchResult -> String.format( "%,d", searchResult.id() ).length() )

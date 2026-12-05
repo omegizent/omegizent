@@ -20,6 +20,7 @@ package org.omegizent.qdrant;
 
 import org.omegizent.TestSupport;
 import org.omegizent.TaskRunner;
+import org.omegizent.embedding.EmbeddingModel;
 import org.omegizent.embedding.EmbeddingVector;
 import org.omegizent.embedding.ImmutableDoubleArray;
 
@@ -35,21 +36,22 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 
 class QdrantServiceIT
 {
-    private final String              collectionName      = "omegizent_chunks_test";
-    private final QdrantClientFactory qdrantClientFactory = new QdrantClientFactory();
-    private final TaskRunner          taskRunner          = new TaskRunner( 200 );
+    private final String              collectionNamePrefix = "omegizent_QdrantServiceIT_";
+    private final EmbeddingModel      embeddingModel       = EmbeddingModel.TEXT_EMBEDDING_3_SMALL;
+    private final QdrantClientFactory qdrantClientFactory  = new QdrantClientFactory();
+    private final TaskRunner          taskRunner           = new TaskRunner( 200 );
 
     @AfterEach
     void tearDown()
     {
-        TestSupport.deleteCollection( this.qdrantClientFactory, this.collectionName, this.taskRunner );
+        String collectionName = this.collectionNamePrefix + this.embeddingModel.getName();
+        TestSupport.deleteCollection( this.qdrantClientFactory, collectionName, this.taskRunner );
     }
 
     @Test
     void testSearch() throws Exception
     {
         String className           = this.getClass().getSimpleName();
-        int    collectionSize      = 1_536;
         int    inputCount          = 5;
         float  scoreDeltaThreshold = 0.00001f;
 
@@ -61,20 +63,22 @@ class QdrantServiceIT
         expectedResults.add( new SearchResult( 5, 0.07286711f ));
 
         try ( QdrantService qdrantService = new QdrantService(
-                this.collectionName, collectionSize, false, this.taskRunner, this.qdrantClientFactory ))
+                this.collectionNamePrefix, false, this.taskRunner, this.qdrantClientFactory ))
         {
             for ( int i = 0; i < inputCount; i++ )
             {
                 String resourceName = String.format( "%s-input-%d.json", className, i );
                 long id = i + 1;
                 ImmutableDoubleArray inputVector = this.getVector( resourceName );
-                EmbeddingVector embeddingVector = new EmbeddingVector( id, inputVector );
+                EmbeddingVector embeddingVector = new EmbeddingVector( id, this.embeddingModel, inputVector );
                 qdrantService.upsert( embeddingVector );
             }
 
             String resourceName = className + "-query.json";
             ImmutableDoubleArray queryVector = this.getVector( resourceName );
-            List< SearchResult > actualResults = qdrantService.search( queryVector );
+            EmbeddingVector queryEmbeddingVector =
+                    new EmbeddingVector( inputCount + 1, this.embeddingModel, queryVector );
+            List< SearchResult > actualResults = qdrantService.search( queryEmbeddingVector );
 
             assertEquals( expectedResults.size(), actualResults.size() );
             for ( int i = 0; i < expectedResults.size(); i++ )
