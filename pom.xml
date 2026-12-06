@@ -169,7 +169,7 @@ limitations under the License.
                         <configuration>
                             <rules>
                                 <requireMavenVersion>
-                                    <version>[3.9.0,)</version>
+                                    <version>[3.9.7,)</version>
                                 </requireMavenVersion>
                             </rules>
                         </configuration>
