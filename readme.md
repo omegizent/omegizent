@@ -144,19 +144,13 @@ To build Omegizent and run the unit tests: `mvn package`
 
 To run the integration tests: `mvn verify`
 
-To run the *Graphical Query Interface*: `mvn javafx:run`
-
-To run the *Command-Line Query Interface*: `mvn exec:exec`
-
-To run the *Embedding* proof of concept: `mvn exec:exec -P embed`
+To run Omegizent: `mvn javafx:run`
 
 To run the *Split Text* proof of concept: `mvn exec:exec -P split-text -D exec.filename=[filename]`
 
-Replace `[filename]` with the name of the text split to split.
+Replace `[filename]` with the name of the text file to split.
 
 To run the *Split Markdown* proof of concept: `mvn exec:exec -P split-markdown`
-
-To run the *Qdrant* proof of concept: `mvn exec:exec -P qdrant`
 
 ## Code Coverage
 

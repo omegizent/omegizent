@@ -32,18 +32,11 @@ limitations under the License.
         <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
         <jooq.db.file>${project.build.directory}/jooq.db</jooq.db.file>
         <jooq.db.url>jdbc:sqlite:${jooq.db.file}</jooq.db.url>
-        <exec.mainClass>org.omegizent.cli.Query</exec.mainClass>
         <exec.filename/>
         <jacocoArgLine/>
     </properties>
 
     <profiles>
-        <profile>
-            <id>embed</id>
-            <properties>
-                <exec.mainClass>org.omegizent.cli.Embed</exec.mainClass>
-            </properties>
-        </profile>
         <profile>
             <id>split-text</id>
             <properties>
@@ -54,12 +47,6 @@ limitations under the License.
             <id>split-markdown</id>
             <properties>
                 <exec.mainClass>org.omegizent.cli.SplitMarkdownFile</exec.mainClass>
-            </properties>
-        </profile>
-        <profile>
-            <id>qdrant</id>
-            <properties>
-                <exec.mainClass>org.omegizent.cli.Qdrant</exec.mainClass>
             </properties>
         </profile>
     </profiles>
