@@ -18,14 +18,8 @@ limitations under the License.
 
 package org.omegizent.gui;
 
-import org.omegizent.embedding.EmbeddingCacheService;
-import org.omegizent.embedding.EmbeddingService;
-import org.omegizent.embedding.SQLiteConnectionFactory;
-import org.omegizent.ingest.markdown.MarkdownLoader;
-import org.omegizent.openai.EmbeddingApiService;
-import org.omegizent.openai.OpenAiApiCaller;
+import org.omegizent.ApplicationContext;
 import org.omegizent.openai.ResponseApiService;
-import org.omegizent.qdrant.QdrantService;
 
 import javafx.application.Application;
 import javafx.application.Platform;
@@ -41,12 +35,7 @@ import javafx.scene.layout.Priority;
 import javafx.scene.layout.VBox;
 import javafx.scene.paint.Color;
 import javafx.stage.Stage;
-import org.jooq.impl.DSL;
 
-import java.nio.file.Paths;
-import java.sql.Connection;
-import java.util.LinkedList;
-import java.util.List;
 import java.util.concurrent.CompletableFuture;
 
 public class QueryGui extends Application
@@ -56,50 +45,32 @@ public class QueryGui extends Application
     private TextArea inputArea;
     private Button sendButton;
 
-    private Connection connection;
-    private QdrantService qdrantService;
+    private ApplicationContext applicationContext;
     private ResponseApiService responseApiService;
 
     public void init()
     {
-        SQLiteConnectionFactory sqLiteConnectionFactory = new SQLiteConnectionFactory();
-        this.connection = sqLiteConnectionFactory.create();
-        this.qdrantService = new QdrantService();
-        OpenAiApiCaller openAiApiCaller = new OpenAiApiCaller();
-        EmbeddingCacheService embeddingCacheService = new EmbeddingCacheService( DSL.using( this.connection ));
-        EmbeddingApiService embeddingApiService = new EmbeddingApiService( openAiApiCaller );
-        EmbeddingService embeddingService = new EmbeddingService( embeddingCacheService, embeddingApiService );
-        this.responseApiService = new ResponseApiService(
-                embeddingCacheService, embeddingService, this.qdrantService, openAiApiCaller );
+        try
+        {
+            this.applicationContext = new ApplicationContext();
+            this.responseApiService = this.applicationContext.getResponseApiService();
+        }
+        catch ( Exception initException )
+        {
+            RuntimeException exception =
+                    new RuntimeException( "Exception while initializing application.", initException );
 
-        MarkdownLoader markdownLoader = new MarkdownLoader( embeddingService, this.qdrantService );
-        markdownLoader.load( Paths.get( "readme.md" ));
+            try { this.stop(); }
+            catch ( Exception stopException ) { exception.addSuppressed( stopException ); }
+
+            throw exception;
+        }
     }
 
     public void stop()
     {
-        List< RuntimeException > exceptions = new LinkedList<>();
-
-        try { this.connection.close(); }
-        catch ( Exception e )
-        {
-            exceptions.add( new RuntimeException( "Exception occurred while closing database connection.", e ));
-        }
-
-        try { this.qdrantService.close(); }
-        catch ( Exception e )
-        {
-            exceptions.add( new RuntimeException( "Exception occurred while closing Qdrant service.", e ));
-        }
-
-        if ( !exceptions.isEmpty() )
-        {
-            if ( exceptions.size() == 1 ) throw exceptions.getFirst();
-
-            RuntimeException exception = new RuntimeException( "Exceptions occurred while stopping." );
-            for ( Exception e : exceptions ) exception.addSuppressed( e );
-            throw exception;
-        }
+        if ( this.applicationContext == null ) return;
+        this.applicationContext.close();
     }
 
     public void start( Stage stage )
