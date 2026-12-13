@@ -30,6 +30,8 @@ import org.omegizent.qdrant.SearchResult;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -58,74 +60,94 @@ class ResponseApiServiceTest
 {
     private final int testIterationLimit = 5;
 
-    @Mock private OpenAiApiCaller       mockOpenAiApiCaller;
-    @Mock private EmbeddingCacheService mockEmbeddingCacheService;
     @Mock private EmbeddingService      mockEmbeddingService;
+    @Mock private EmbeddingCacheService mockEmbeddingCacheService;
     @Mock private QdrantService         mockQdrantService;
+    @Mock private OpenAiApiCaller       mockOpenAiApiCaller;
     @Mock private ConsoleLogger         mockConsoleLogger;
     @Mock private EmbeddingModel        mockEmbeddingModel;
 
-    @Test
-    void testConstructor_nullEmbeddingCacheService()
+    @ParameterizedTest
+    @ValueSource( ints = { -1, 0 } )
+    void testConstructor_invalidIterationLimit( int iterationLimit )
     {
-        @SuppressWarnings( "DataFlowIssue" )
-        IllegalArgumentException exception = assertThrowsExactly(
-                IllegalArgumentException.class, () -> new ResponseApiService(
-                        this.testIterationLimit, false, false, false, false, false,
-                        null, this.mockEmbeddingService, this.mockQdrantService,
-                        this.mockOpenAiApiCaller, this.mockConsoleLogger ));
+        String message = "Iteration Limit: " + iterationLimit;
 
-        assertEquals( "Embedding cache service must not be null.", exception.getMessage() );
+        IllegalArgumentException exception = assertThrowsExactly(
+                IllegalArgumentException.class,
+                () -> this.getResponseApiService( iterationLimit, false, false ),
+                message );
+
+        assertEquals( "Iteration limit must be greater than zero.", exception.getMessage(), message );
     }
 
     @Test
     void testConstructor_nullEmbeddingService()
     {
-        @SuppressWarnings( "DataFlowIssue" )
+        this.mockEmbeddingService = null;
+
         IllegalArgumentException exception = assertThrowsExactly(
-                IllegalArgumentException.class, () -> new ResponseApiService(
-                        this.testIterationLimit, false, false, false, false, false,
-                        this.mockEmbeddingCacheService, null, this.mockQdrantService,
-                        this.mockOpenAiApiCaller, this.mockConsoleLogger ));
+                IllegalArgumentException.class,
+                () -> this.getResponseApiService( this.testIterationLimit, false, false ));
 
         assertEquals( "Embedding service must not be null.", exception.getMessage() );
     }
 
     @Test
+    void testConstructor_nullEmbeddingCacheService()
+    {
+        this.mockEmbeddingCacheService = null;
+
+        IllegalArgumentException exception = assertThrowsExactly(
+                IllegalArgumentException.class,
+                () -> this.getResponseApiService( this.testIterationLimit, false, false ));
+
+        assertEquals( "Embedding cache service must not be null.", exception.getMessage() );
+    }
+
+    @Test
     void testConstructor_nullQdrantService()
     {
-        @SuppressWarnings( "DataFlowIssue" )
+        this.mockQdrantService = null;
+
         IllegalArgumentException exception = assertThrowsExactly(
-                IllegalArgumentException.class, () -> new ResponseApiService(
-                        this.testIterationLimit, false, false, false, false, false,
-                        this.mockEmbeddingCacheService, this.mockEmbeddingService, null,
-                        this.mockOpenAiApiCaller, this.mockConsoleLogger ));
+                IllegalArgumentException.class,
+                () -> this.getResponseApiService( this.testIterationLimit, false, false ));
 
         assertEquals( "Qdrant service must not be null.", exception.getMessage() );
     }
 
     @Test
-    void testConstructor_nullOpenAiCaller()
+    void testConstructor_nullOpenAiApiCaller()
     {
-        @SuppressWarnings( "DataFlowIssue" )
+        this.mockOpenAiApiCaller = null;
+
         IllegalArgumentException exception = assertThrowsExactly(
-                IllegalArgumentException.class, () -> new ResponseApiService(
-                        this.testIterationLimit, false, false, false, false, false,
-                        this.mockEmbeddingCacheService, this.mockEmbeddingService, this.mockQdrantService,
-                        null, this.mockConsoleLogger ));
+                IllegalArgumentException.class,
+                () -> this.getResponseApiService( this.testIterationLimit, false, false ));
 
         assertEquals( "OpenAI API caller must not be null.", exception.getMessage() );
     }
 
     @Test
+    void testConstructor_nullConsoleLogger()
+    {
+        this.mockConsoleLogger = null;
+
+        IllegalArgumentException exception = assertThrowsExactly(
+                IllegalArgumentException.class,
+                () -> this.getResponseApiService( this.testIterationLimit, false, false ));
+
+        assertEquals( "Console logger must not be null.", exception.getMessage() );
+    }
+
+    @Test
     void testGetResponse_nullQuery()
     {
-        ResponseApiService responseApiService = new ResponseApiService(
-                this.testIterationLimit, false, false, false, false, false,
-                this.mockEmbeddingCacheService, this.mockEmbeddingService, this.mockQdrantService,
-                this.mockOpenAiApiCaller, this.mockConsoleLogger );
+        ResponseApiService responseApiService = this.getResponseApiService( this.testIterationLimit, false, false );
 
-        IllegalArgumentException exception = assertThrowsExactly( IllegalArgumentException.class,
+        IllegalArgumentException exception = assertThrowsExactly(
+                IllegalArgumentException.class,
                 () -> responseApiService.getResponse( null ));
 
         assertEquals( "Query must not be null.", exception.getMessage() );
@@ -137,10 +159,7 @@ class ResponseApiServiceTest
     {
         int iterationLimit = 1_024;
 
-        ResponseApiService responseApiService = new ResponseApiService(
-                iterationLimit, true, false, false, false, false,
-                this.mockEmbeddingCacheService, this.mockEmbeddingService, this.mockQdrantService,
-                this.mockOpenAiApiCaller, this.mockConsoleLogger );
+        ResponseApiService responseApiService = this.getResponseApiService( iterationLimit, true, false );
 
         when( this.mockEmbeddingModel.getVectorLength() ).thenReturn( 10 );
 
@@ -176,16 +195,13 @@ class ResponseApiServiceTest
         ObjectMapper objectMapper = new ObjectMapper();
         JsonNode responseNode = objectMapper.readTree( responseString );
 
-        when( this.mockOpenAiApiCaller.getResponse(
-                        any(), any(), any(), any(), anyBoolean(), anyBoolean(), anyBoolean(), anyBoolean(),
-                        any(), any() ))
-                .thenReturn( responseNode );
-
+        this.mockOpenAiApiCallerReturn( responseNode );
         when( this.mockEmbeddingService.getEmbedding( functionQuery )).thenReturn( queryEmbeddingVector );
         when( this.mockQdrantService.search( queryEmbeddingVector )).thenReturn( searchResults );
         when( this.mockEmbeddingCacheService.getInput( searchResult.id() )).thenReturn( testSearchResult );
 
-        RuntimeException exception = assertThrowsExactly( RuntimeException.class,
+        RuntimeException exception = assertThrowsExactly(
+                RuntimeException.class,
                 () -> responseApiService.getResponse( userQuery ));
 
         assertEquals( "Failed to get response within 1,024 iterations.", exception.getMessage() );
@@ -210,10 +226,7 @@ class ResponseApiServiceTest
     @Test
     void testGetResponse_success()
     {
-        ResponseApiService responseApiService = new ResponseApiService(
-                this.testIterationLimit, true, false, false, false, true,
-                this.mockEmbeddingCacheService, this.mockEmbeddingService, this.mockQdrantService,
-                this.mockOpenAiApiCaller, this.mockConsoleLogger );
+        ResponseApiService responseApiService = this.getResponseApiService( this.testIterationLimit, true, true );
 
         String expectedUserQuery1         = "What is your quest?";
         String expectedUserResponse1      = "To seek the Holy Grail!";
@@ -316,8 +329,16 @@ class ResponseApiServiceTest
         List< JsonNode > inputNodeList = new LinkedList<>();
 
         when( this.mockOpenAiApiCaller.getResponse(
-                        any(), any(), any(), any(), anyBoolean(), anyBoolean(), anyBoolean(), anyBoolean(),
-                        any(), any() ))
+                        any(),
+                        any(),
+                        any(),
+                        any(),
+                        anyBoolean(),
+                        anyBoolean(),
+                        anyBoolean(),
+                        anyBoolean(),
+                        any(),
+                        any() ))
                 .then( invocation ->
                 {
                     inputNodeList.add( invocation.getArgument( 2, ObjectNode.class ).path( "input" ).deepCopy() );
@@ -414,10 +435,7 @@ class ResponseApiServiceTest
     @Test
     void testHandleOutput_noMessage_and_noFunctionCall()
     {
-        ResponseApiService responseApiService = new ResponseApiService(
-                this.testIterationLimit, false, false, false, false, false,
-                this.mockEmbeddingCacheService, this.mockEmbeddingService, this.mockQdrantService,
-                this.mockOpenAiApiCaller, this.mockConsoleLogger );
+        ResponseApiService responseApiService = this.getResponseApiService( this.testIterationLimit, false, false );
 
         String queryString = "What is your quest?";
 
@@ -438,13 +456,10 @@ class ResponseApiServiceTest
 
         ObjectMapper objectMapper = new ObjectMapper();
         JsonNode responseNode = objectMapper.readTree( responseString );
+        this.mockOpenAiApiCallerReturn( responseNode );
 
-        when( this.mockOpenAiApiCaller.getResponse(
-                        any(), any(), any(), any(), anyBoolean(), anyBoolean(), anyBoolean(), anyBoolean(),
-                        any(), any() ))
-                .thenReturn( responseNode );
-
-        RuntimeException exception = assertThrowsExactly( RuntimeException.class,
+        RuntimeException exception = assertThrowsExactly(
+                RuntimeException.class,
                 () -> responseApiService.getResponse( queryString ));
 
         String expectedMessage =
@@ -459,10 +474,7 @@ class ResponseApiServiceTest
     @SuppressWarnings( "ExtractMethodRecommender" )
     void testHandleOutput_message_and_functionCall()
     {
-        ResponseApiService responseApiService = new ResponseApiService(
-                this.testIterationLimit, false, false, false, false, false,
-                this.mockEmbeddingCacheService, this.mockEmbeddingService, this.mockQdrantService,
-                this.mockOpenAiApiCaller, this.mockConsoleLogger );
+        ResponseApiService responseApiService = this.getResponseApiService( this.testIterationLimit, false, false );
 
         when( this.mockEmbeddingModel.getVectorLength() ).thenReturn( 10 );
 
@@ -507,17 +519,14 @@ class ResponseApiServiceTest
 
         ObjectMapper objectMapper = new ObjectMapper();
         JsonNode responseNode = objectMapper.readTree( responseString );
-
-        when( this.mockOpenAiApiCaller.getResponse(
-                        any(), any(), any(), any(), anyBoolean(), anyBoolean(), anyBoolean(), anyBoolean(),
-                        any(), any() ))
-                .thenReturn( responseNode );
+        this.mockOpenAiApiCallerReturn( responseNode );
 
         when( this.mockEmbeddingService.getEmbedding( testQuery )).thenReturn( queryEmbeddingVector );
         when( this.mockQdrantService.search( queryEmbeddingVector )).thenReturn( searchResults );
         when( this.mockEmbeddingCacheService.getInput( searchResult.id() )).thenReturn( testSearchResult );
 
-        RuntimeException exception = assertThrowsExactly( RuntimeException.class,
+        RuntimeException exception = assertThrowsExactly(
+                RuntimeException.class,
                 () -> responseApiService.getResponse( queryString ));
 
         String expectedMessage =
@@ -532,10 +541,7 @@ class ResponseApiServiceTest
     @SuppressWarnings( "ExtractMethodRecommender" )
     void testHandleOutput_noAssistantRole()
     {
-        ResponseApiService responseApiService = new ResponseApiService(
-                this.testIterationLimit, false, false, false, false, false,
-                this.mockEmbeddingCacheService, this.mockEmbeddingService, this.mockQdrantService,
-                this.mockOpenAiApiCaller, this.mockConsoleLogger );
+        ResponseApiService responseApiService = this.getResponseApiService( this.testIterationLimit, false, false );
 
         String queryString = "What is your quest?";
 
@@ -566,13 +572,10 @@ class ResponseApiServiceTest
 
         ObjectMapper objectMapper = new ObjectMapper();
         JsonNode responseNode = objectMapper.readTree( responseString );
+        this.mockOpenAiApiCallerReturn( responseNode );
 
-        when( this.mockOpenAiApiCaller.getResponse(
-                        any(), any(), any(), any(), anyBoolean(), anyBoolean(), anyBoolean(), anyBoolean(),
-                        any(), any() ))
-                .thenReturn( responseNode );
-
-        RuntimeException exception = assertThrowsExactly( RuntimeException.class,
+        RuntimeException exception = assertThrowsExactly(
+                RuntimeException.class,
                 () -> responseApiService.getResponse( queryString ));
 
         String expectedMessage =
@@ -584,13 +587,9 @@ class ResponseApiServiceTest
     }
 
     @Test
-    @SuppressWarnings( "ExtractMethodRecommender" )
     void testHandleOutput_multipleMessages()
     {
-        ResponseApiService responseApiService = new ResponseApiService(
-                this.testIterationLimit, false, false, false, false, false,
-                this.mockEmbeddingCacheService, this.mockEmbeddingService, this.mockQdrantService,
-                this.mockOpenAiApiCaller, this.mockConsoleLogger );
+        ResponseApiService responseApiService = this.getResponseApiService( this.testIterationLimit, false, false );
 
         String queryString = "What is your quest?";
 
@@ -631,13 +630,10 @@ class ResponseApiServiceTest
 
         ObjectMapper objectMapper = new ObjectMapper();
         JsonNode responseNode = objectMapper.readTree( responseString );
+        this.mockOpenAiApiCallerReturn( responseNode );
 
-        when( this.mockOpenAiApiCaller.getResponse(
-                        any(), any(), any(), any(), anyBoolean(), anyBoolean(), anyBoolean(), anyBoolean(),
-                        any(), any() ))
-                .thenReturn( responseNode );
-
-        RuntimeException exception = assertThrowsExactly( RuntimeException.class,
+        RuntimeException exception = assertThrowsExactly(
+                RuntimeException.class,
                 () -> responseApiService.getResponse( queryString ));
 
         String expectedMessage =
@@ -652,10 +648,7 @@ class ResponseApiServiceTest
     @SuppressWarnings( "ExtractMethodRecommender" )
     void testHandleOutput_multipleContentElements()
     {
-        ResponseApiService responseApiService = new ResponseApiService(
-                this.testIterationLimit, false, false, false, false, false,
-                this.mockEmbeddingCacheService, this.mockEmbeddingService, this.mockQdrantService,
-                this.mockOpenAiApiCaller, this.mockConsoleLogger );
+        ResponseApiService responseApiService = this.getResponseApiService( this.testIterationLimit, false, false );
 
         String queryString = "What is your quest?";
 
@@ -684,13 +677,10 @@ class ResponseApiServiceTest
 
         ObjectMapper objectMapper = new ObjectMapper();
         JsonNode responseNode = objectMapper.readTree( responseString );
+        this.mockOpenAiApiCallerReturn( responseNode );
 
-        when( this.mockOpenAiApiCaller.getResponse(
-                        any(), any(), any(), any(), anyBoolean(), anyBoolean(), anyBoolean(), anyBoolean(),
-                        any(), any() ))
-                .thenReturn( responseNode );
-
-        RuntimeException exception = assertThrowsExactly( RuntimeException.class,
+        RuntimeException exception = assertThrowsExactly(
+                RuntimeException.class,
                 () -> responseApiService.getResponse( queryString ));
 
         String expectedMessage =
@@ -705,10 +695,7 @@ class ResponseApiServiceTest
     @SuppressWarnings( "ExtractMethodRecommender" )
     void testHandleFunctionCall_invalidArguments()
     {
-        ResponseApiService responseApiService = new ResponseApiService(
-                this.testIterationLimit, false, false, false, false, false,
-                this.mockEmbeddingCacheService, this.mockEmbeddingService, this.mockQdrantService,
-                this.mockOpenAiApiCaller, this.mockConsoleLogger );
+        ResponseApiService responseApiService = this.getResponseApiService( this.testIterationLimit, false, false );
 
         String queryString = "What is your quest?";
 
@@ -735,13 +722,10 @@ class ResponseApiServiceTest
 
         ObjectMapper objectMapper = new ObjectMapper();
         JsonNode responseNode = objectMapper.readTree( responseString );
+        this.mockOpenAiApiCallerReturn( responseNode );
 
-        when( this.mockOpenAiApiCaller.getResponse(
-                        any(), any(), any(), any(), anyBoolean(), anyBoolean(), anyBoolean(), anyBoolean(),
-                        any(), any() ))
-                .thenReturn( responseNode );
-
-        RuntimeException exception = assertThrowsExactly( RuntimeException.class,
+        RuntimeException exception = assertThrowsExactly(
+                RuntimeException.class,
                 () -> responseApiService.getResponse( queryString ));
 
         String expectedMessage =
@@ -756,10 +740,7 @@ class ResponseApiServiceTest
     @SuppressWarnings( "ExtractMethodRecommender" )
     void testHandleFunctionCall_invalidFunction()
     {
-        ResponseApiService responseApiService = new ResponseApiService(
-                this.testIterationLimit, false, false, false, false, false,
-                this.mockEmbeddingCacheService, this.mockEmbeddingService, this.mockQdrantService,
-                this.mockOpenAiApiCaller, this.mockConsoleLogger );
+        ResponseApiService responseApiService = this.getResponseApiService( this.testIterationLimit, false, false );
 
         String queryString = "What is your quest?";
 
@@ -786,13 +767,10 @@ class ResponseApiServiceTest
 
         ObjectMapper objectMapper = new ObjectMapper();
         JsonNode responseNode = objectMapper.readTree( responseString );
+        this.mockOpenAiApiCallerReturn( responseNode );
 
-        when( this.mockOpenAiApiCaller.getResponse(
-                        any(), any(), any(), any(), anyBoolean(), anyBoolean(), anyBoolean(), anyBoolean(),
-                        any(), any() ))
-                .thenReturn( responseNode );
-
-        RuntimeException exception = assertThrowsExactly( RuntimeException.class,
+        RuntimeException exception = assertThrowsExactly(
+                RuntimeException.class,
                 () -> responseApiService.getResponse( queryString ));
 
         String expectedMessage =
@@ -807,10 +785,7 @@ class ResponseApiServiceTest
     @SuppressWarnings( "ExtractMethodRecommender" )
     void testHandleSearchReadme_emptyQuery()
     {
-        ResponseApiService responseApiService = new ResponseApiService(
-                this.testIterationLimit, false, false, false, false, false,
-                this.mockEmbeddingCacheService, this.mockEmbeddingService, this.mockQdrantService,
-                this.mockOpenAiApiCaller, this.mockConsoleLogger );
+        ResponseApiService responseApiService = this.getResponseApiService( this.testIterationLimit, false, false );
 
         String queryString = "What is your quest?";
 
@@ -837,15 +812,48 @@ class ResponseApiServiceTest
 
         ObjectMapper objectMapper = new ObjectMapper();
         JsonNode responseNode = objectMapper.readTree( responseString );
+        this.mockOpenAiApiCallerReturn( responseNode );
 
-        when( this.mockOpenAiApiCaller.getResponse(
-                        any(), any(), any(), any(), anyBoolean(), anyBoolean(), anyBoolean(), anyBoolean(),
-                        any(), any() ))
-                .thenReturn( responseNode );
-
-        IllegalArgumentException exception = assertThrowsExactly( IllegalArgumentException.class,
+        IllegalArgumentException exception = assertThrowsExactly(
+                IllegalArgumentException.class,
                 () -> responseApiService.getResponse( queryString ));
 
         assertEquals( "Query must not be empty.", exception.getMessage() );
+    }
+
+    private ResponseApiService getResponseApiService( int iterationLimit, boolean logApiSummary, boolean logFunctionCalls )
+    {
+        boolean logApiRequest         = false;
+        boolean logApiResponseHeaders = false;
+        boolean logApiResponse        = false;
+
+        return new ResponseApiService(
+                iterationLimit,
+                logApiSummary,
+                logApiRequest,
+                logApiResponseHeaders,
+                logApiResponse,
+                logFunctionCalls,
+                this.mockEmbeddingService,
+                this.mockEmbeddingCacheService,
+                this.mockQdrantService,
+                this.mockOpenAiApiCaller,
+                this.mockConsoleLogger );
+    }
+
+    private void mockOpenAiApiCallerReturn( JsonNode responseNode )
+    {
+        when( this.mockOpenAiApiCaller.getResponse(
+                        any(),
+                        any(),
+                        any(),
+                        any(),
+                        anyBoolean(),
+                        anyBoolean(),
+                        anyBoolean(),
+                        anyBoolean(),
+                        any(),
+                        any() ))
+                .thenReturn( responseNode );
     }
 }
