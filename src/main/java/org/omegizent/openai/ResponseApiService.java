@@ -50,8 +50,8 @@ public class ResponseApiService
     private final boolean               logFunctionCalls;
     private final List< Pattern >       embeddedJsonPatterns;
     private final ObjectMapper          objectMapper;
-    private final EmbeddingCacheService embeddingCacheService;
     private final EmbeddingService      embeddingService;
+    private final EmbeddingCacheService embeddingCacheService;
     private final QdrantService         qdrantService;
     private final OpenAiApiCaller       openAiApiCaller;
     private final ConsoleLogger         consoleLogger;
@@ -62,8 +62,11 @@ public class ResponseApiService
     private int previousInputTokenCount = 0;
     private int previousMessagesSize    = 0;
 
-    public ResponseApiService( EmbeddingCacheService embeddingCacheService, EmbeddingService embeddingService,
-                               QdrantService qdrantService, OpenAiApiCaller openAiApiCaller )
+    public ResponseApiService(
+            EmbeddingService      embeddingService,
+            EmbeddingCacheService embeddingCacheService,
+            QdrantService         qdrantService,
+            OpenAiApiCaller       openAiApiCaller )
     {
         int     iterationLimit        = 5;
         boolean logApiSummary         = true;
@@ -72,21 +75,43 @@ public class ResponseApiService
         boolean logApiResponse        = false;
         boolean logFunctionCalls      = true;
 
-        this( iterationLimit, logApiSummary, logApiRequest, logApiResponseHeaders, logApiResponse, logFunctionCalls,
-                embeddingCacheService, embeddingService, qdrantService, openAiApiCaller, new ConsoleLogger() );
+        this(
+                iterationLimit,
+                logApiSummary,
+                logApiRequest,
+                logApiResponseHeaders,
+                logApiResponse,
+                logFunctionCalls,
+                embeddingService,
+                embeddingCacheService,
+                qdrantService,
+                openAiApiCaller,
+                new ConsoleLogger() );
     }
 
-    ResponseApiService( int iterationLimit, boolean logApiSummary, boolean logApiRequest,
-                        boolean logApiResponseHeaders, boolean logApiResponse, boolean logFunctionCalls,
-                        EmbeddingCacheService embeddingCacheService, EmbeddingService embeddingService,
-                        QdrantService qdrantService, OpenAiApiCaller openAiApiCaller,
-                        ConsoleLogger consoleLogger )
+    /**
+     * Allows the default configuration to be overridden, primarily to support testing.
+     */
+    ResponseApiService(
+            int                   iterationLimit,
+            boolean               logApiSummary,
+            boolean               logApiRequest,
+            boolean               logApiResponseHeaders,
+            boolean               logApiResponse,
+            boolean               logFunctionCalls,
+            EmbeddingService      embeddingService,
+            EmbeddingCacheService embeddingCacheService,
+            QdrantService         qdrantService,
+            OpenAiApiCaller       openAiApiCaller,
+            ConsoleLogger         consoleLogger )
     {
+        if ( iterationLimit <= 0 ) throw new IllegalArgumentException( "Iteration limit must be greater than zero." );
+        if ( embeddingService == null ) throw new IllegalArgumentException( "Embedding service must not be null." );
         if ( embeddingCacheService == null )
             throw new IllegalArgumentException( "Embedding cache service must not be null." );
-        if ( embeddingService == null ) throw new IllegalArgumentException( "Embedding service must not be null." );
         if ( qdrantService == null ) throw new IllegalArgumentException( "Qdrant service must not be null." );
         if ( openAiApiCaller == null ) throw new IllegalArgumentException( "OpenAI API caller must not be null." );
+        if ( consoleLogger == null ) throw new IllegalArgumentException( "Console logger must not be null." );
 
         this.taskName              = "Response API Call";
         this.apiEndpoint           = "https://api.openai.com/v1/responses";
@@ -102,8 +127,8 @@ public class ResponseApiService
                 Pattern.compile( "^/request/input/\\d+/output$" ),
                 Pattern.compile( "^/response/output/\\d+/arguments" ));
         this.objectMapper          = new ObjectMapper();
-        this.embeddingCacheService = embeddingCacheService;
         this.embeddingService      = embeddingService;
+        this.embeddingCacheService = embeddingCacheService;
         this.qdrantService         = qdrantService;
         this.openAiApiCaller       = openAiApiCaller;
         this.consoleLogger         = consoleLogger;

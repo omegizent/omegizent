@@ -94,8 +94,8 @@ public class ApplicationContext implements AutoCloseable
             this.getMarkdownLoader().load( Paths.get( "readme.md" ));
 
             this.responseApiService = new ResponseApiService(
-                    this.getEmbeddingCacheService(),
                     this.getEmbeddingService(),
+                    this.getEmbeddingCacheService(),
                     this.getQdrantService(),
                     this.getOpenAiApiCaller() );
         }

@@ -97,7 +97,7 @@ class ResponseApiServiceIT
             EmbeddingService embeddingService =
                     new EmbeddingService( this.embeddingModel, embeddingCacheService, embeddingApiService );
             ResponseApiService responseApiService =
-                    new ResponseApiService( embeddingCacheService, embeddingService, qdrantService, openAiApiCaller );
+                    new ResponseApiService( embeddingService, embeddingCacheService, qdrantService, openAiApiCaller );
 
             MarkdownLoader markdownLoader = new MarkdownLoader( embeddingService, qdrantService );
             markdownLoader.load( TestSupport.copyResource( this.getClass(), ".md", tempDir ));

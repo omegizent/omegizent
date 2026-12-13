@@ -168,8 +168,8 @@ public class ApplicationContextTest
         List< List< ? >> expectedArguments =
                 List.of(
                         List.of(
-                                this.mockEmbeddingCacheService,
                                 this.mockEmbeddingService,
+                                this.mockEmbeddingCacheService,
                                 this.mockQdrantService,
                                 this.mockOpenAiApiCaller ));
 
