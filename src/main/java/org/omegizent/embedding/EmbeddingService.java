@@ -26,16 +26,6 @@ public class EmbeddingService
     private final EmbeddingCacheService embeddingCacheService;
     private final EmbeddingApiService   embeddingApiService;
 
-    public EmbeddingService( EmbeddingCacheService embeddingCacheService, EmbeddingApiService embeddingApiService )
-    {
-        EmbeddingModel embeddingModel = EmbeddingModel.TEXT_EMBEDDING_3_LARGE;
-
-        this( embeddingModel, embeddingCacheService, embeddingApiService );
-    }
-
-    /**
-     * Allows the default configuration to be overridden, primarily to support testing.
-     */
     public EmbeddingService(
             EmbeddingModel embeddingModel,
             EmbeddingCacheService embeddingCacheService,

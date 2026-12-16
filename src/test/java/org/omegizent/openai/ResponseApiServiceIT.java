@@ -26,6 +26,7 @@ import org.omegizent.embedding.EmbeddingService;
 import org.omegizent.embedding.SQLiteConnectionFactory;
 import org.omegizent.ingest.markdown.MarkdownLoader;
 import org.omegizent.qdrant.QdrantClientFactory;
+import org.omegizent.qdrant.QdrantInitializer;
 import org.omegizent.qdrant.QdrantService;
 
 import org.jooq.impl.DSL;
@@ -49,7 +50,7 @@ class ResponseApiServiceIT
     void tearDown()
     {
         String collectionName = this.collectionNamePrefix + this.embeddingModel.getName();
-        TestSupport.deleteCollection( this.qdrantClientFactory, collectionName, this.taskRunner );
+        TestSupport.deleteCollection( this.qdrantClientFactory, this.taskRunner, collectionName );
     }
 
     @Test
@@ -98,6 +99,9 @@ class ResponseApiServiceIT
                     new EmbeddingService( this.embeddingModel, embeddingCacheService, embeddingApiService );
             ResponseApiService responseApiService =
                     new ResponseApiService( embeddingService, embeddingCacheService, qdrantService, openAiApiCaller );
+
+            QdrantInitializer qdrantInitializer = new QdrantInitializer( this.embeddingModel, qdrantService );
+            qdrantInitializer.initialize();
 
             MarkdownLoader markdownLoader = new MarkdownLoader( embeddingService, qdrantService );
             markdownLoader.load( TestSupport.copyResource( this.getClass(), ".md", tempDir ));

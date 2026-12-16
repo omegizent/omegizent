@@ -25,22 +25,20 @@ import org.omegizent.embedding.EmbeddingVector;
 import io.qdrant.client.QdrantClient;
 import io.qdrant.client.VectorsFactory;
 import io.qdrant.client.grpc.Collections;
+import io.qdrant.client.grpc.Common;
 import io.qdrant.client.grpc.Points;
 
-import java.util.HashSet;
 import java.util.List;
-import java.util.Set;
 
 import static io.qdrant.client.PointIdFactory.id;
 import static io.qdrant.client.QueryFactory.nearest;
 
 public class QdrantService implements AutoCloseable
 {
-    private final String                collectionNamePrefix;
-    private final boolean               logSummary;
-    private final TaskRunner            taskRunner;
-    private final QdrantClient          qdrantClient;
-    private final Set< EmbeddingModel > initializedCollections;
+    private final String       collectionNamePrefix;
+    private final boolean      logSummary;
+    private final TaskRunner   taskRunner;
+    private final QdrantClient qdrantClient;
 
     public QdrantService()
     {
@@ -56,9 +54,9 @@ public class QdrantService implements AutoCloseable
      * Allows the default configuration to be overridden, primarily to support testing.
      */
     public QdrantService(
-            String collectionNamePrefix,
-            boolean logSummary,
-            TaskRunner taskRunner,
+            String              collectionNamePrefix,
+            boolean             logSummary,
+            TaskRunner          taskRunner,
             QdrantClientFactory qdrantClientFactory )
     {
         if ( collectionNamePrefix == null )
@@ -67,11 +65,10 @@ public class QdrantService implements AutoCloseable
         if ( qdrantClientFactory == null )
             throw new IllegalArgumentException( "Qdrant client factory must not be null." );
 
-        this.collectionNamePrefix   = collectionNamePrefix;
-        this.logSummary             = logSummary;
-        this.taskRunner             = taskRunner;
-        this.qdrantClient           = qdrantClientFactory.create();
-        this.initializedCollections = new HashSet<>();
+        this.collectionNamePrefix = collectionNamePrefix;
+        this.logSummary           = logSummary;
+        this.taskRunner           = taskRunner;
+        this.qdrantClient         = qdrantClientFactory.create();
     }
 
     public void close()
@@ -84,10 +81,8 @@ public class QdrantService implements AutoCloseable
         if ( embeddingVector == null ) throw new IllegalArgumentException( "Embedding vector must not be null." );
 
         EmbeddingModel embeddingModel = embeddingVector.embeddingModel();
-        this.initializeCollection( embeddingModel );
-
         String collectionName = this.getCollectionName( embeddingModel );
-        String taskName = "Qdrant - Upsert Point - " + collectionName;
+        String taskName = this.getClass().getSimpleName() + " - Upsert - " + collectionName;
         String startMessage = String.format( "Point ID: %,d", embeddingVector.id() );
 
         Points.PointStruct point = Points.PointStruct.newBuilder()
@@ -105,10 +100,8 @@ public class QdrantService implements AutoCloseable
         if ( embeddingVector == null ) throw new IllegalArgumentException( "Embedding vector must not be null." );
 
         EmbeddingModel embeddingModel = embeddingVector.embeddingModel();
-        this.initializeCollection( embeddingModel );
-
         String collectionName = this.getCollectionName( embeddingModel );
-        String taskName = "Qdrant - Search - " + collectionName;
+        String taskName = this.getClass().getSimpleName() + " - Search - " + collectionName;
 
         Points.QueryPoints query = Points.QueryPoints.newBuilder()
                 .setCollectionName( collectionName )
@@ -118,65 +111,51 @@ public class QdrantService implements AutoCloseable
         List< Points.ScoredPoint > points = this.taskRunner.get(
                 taskName, this.logSummary,
                 () -> this.qdrantClient.queryAsync( query ).get() );
-        if ( points == null ) throw new RuntimeException( taskName + ", Null Returned" );
 
-        return points.stream().map( point -> new SearchResult( point.getId().getNum(), point.getScore() )).toList();
+        return points
+                .stream()
+                .map( point -> new SearchResult( point.getId().getNum(), point.getScore() ))
+                .toList();
     }
 
-    private void initializeCollection( EmbeddingModel embeddingModel )
-    {
-        if ( this.initializedCollections.contains( embeddingModel )) return;
-        if ( this.collectionExists( embeddingModel )) this.deleteCollection( embeddingModel );
-        this.createCollection( embeddingModel );
-        this.initializedCollections.add( embeddingModel );
-    }
-
-    private boolean collectionExists( EmbeddingModel embeddingModel )
+    boolean collectionExists( EmbeddingModel embeddingModel )
     {
         String collectionName = this.getCollectionName( embeddingModel );
-        String taskName = "Qdrant - Check Collection Exists - " + collectionName;
+        String taskName = this.getClass().getSimpleName() + " - Collection Exists - " + collectionName;
 
-        Boolean exists = this.taskRunner.get(
+        return this.taskRunner.get(
                 taskName, this.logSummary,
                 () -> this.qdrantClient.collectionExistsAsync( collectionName ).get() );
-
-        if ( exists == null ) throw new RuntimeException( taskName + ", Returned Null" );
-        return exists;
     }
 
-    private void deleteCollection( EmbeddingModel embeddingModel )
+    void createCollection( EmbeddingModel embeddingModel )
     {
         String collectionName = this.getCollectionName( embeddingModel );
-        String taskName = "Qdrant - Delete Collection - " + collectionName;
-
-        Collections.CollectionOperationResponse response = this.taskRunner.get(
-                taskName, this.logSummary,
-                () -> this.qdrantClient.deleteCollectionAsync( collectionName ).get() );
-
-        if ( response == null ) throw new RuntimeException( taskName + ", Returned Null" );
-        if ( !response.getResult() ) throw new RuntimeException( taskName + ", Failed" );
-    }
-
-    private void createCollection( EmbeddingModel embeddingModel )
-    {
-        String collectionName = this.getCollectionName( embeddingModel );
-        String taskName = "Qdrant - Create Collection - " + collectionName;
+        String taskName = this.getClass().getSimpleName() + " - Create Collection - " + collectionName;
 
         Collections.VectorParams vectorParams = Collections.VectorParams.newBuilder()
                 .setDistance( Collections.Distance.Cosine )
                 .setSize( embeddingModel.getVectorLength() )
                 .build();
 
-        Collections.CollectionOperationResponse response = this.taskRunner.get(
+        this.taskRunner.run(
                 taskName, this.logSummary,
                 () -> this.qdrantClient.createCollectionAsync( collectionName, vectorParams ).get() );
+    }
 
-        if ( response == null ) throw new RuntimeException( taskName + ", Returned Null" );
-        if ( !response.getResult() ) throw new RuntimeException( taskName + ", Failed" );
+    void clearCollection( EmbeddingModel embeddingModel )
+    {
+        String collectionName = this.getCollectionName( embeddingModel );
+        String taskName = this.getClass().getSimpleName() + " - Clear Collection - " + collectionName;
+
+        this.taskRunner.run(
+                taskName, this.logSummary,
+                () -> this.qdrantClient.deleteAsync( collectionName, Common.Filter.newBuilder().build() ).get() );
     }
 
     private String getCollectionName( EmbeddingModel embeddingModel )
     {
+        if ( embeddingModel == null ) throw new IllegalArgumentException( "Embedding model must not be null." );
         return this.collectionNamePrefix + embeddingModel.getName();
     }
 }
