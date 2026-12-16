@@ -23,6 +23,7 @@ import org.omegizent.embedding.EmbeddingService;
 import org.omegizent.ingest.markdown.MarkdownLoader;
 import org.omegizent.openai.OpenAiApiCaller;
 import org.omegizent.openai.ResponseApiService;
+import org.omegizent.qdrant.QdrantInitializer;
 import org.omegizent.qdrant.QdrantService;
 
 import org.junit.jupiter.api.Test;
@@ -51,12 +52,13 @@ import static org.mockito.Mockito.verify;
 @ExtendWith( MockitoExtension.class )
 public class ApplicationContextTest
 {
-    @Mock private MarkdownLoader          mockMarkdownLoader;
-    @Mock private EmbeddingService        mockEmbeddingService;
-    @Mock private EmbeddingCacheService   mockEmbeddingCacheService;
-    @Mock private QdrantService           mockQdrantService;
-    @Mock private OpenAiApiCaller         mockOpenAiApiCaller;
-    @Mock private Connection              mockConnection;
+    @Mock private QdrantInitializer     mockQdrantInitializer;
+    @Mock private MarkdownLoader        mockMarkdownLoader;
+    @Mock private EmbeddingService      mockEmbeddingService;
+    @Mock private EmbeddingCacheService mockEmbeddingCacheService;
+    @Mock private QdrantService         mockQdrantService;
+    @Mock private OpenAiApiCaller       mockOpenAiApiCaller;
+    @Mock private Connection            mockConnection;
 
     @Test
     void testClose_singleException() throws Exception
@@ -159,11 +161,17 @@ public class ApplicationContextTest
     }
 
     @Test
-    void testGetResponseApiService_markdownLoaderException_success()
+    void testGetResponseApiService_exceptions_success()
     {
         Path readmePath = Paths.get( "readme.md" );
-        IllegalArgumentException expectedException = new IllegalArgumentException( "Markdown Loader Exception" );
-        doThrow( expectedException ).doNothing().when( this.mockMarkdownLoader ).load( readmePath );
+
+        IllegalArgumentException expectedQdrantInitializerException =
+                new IllegalArgumentException( "Qdrant Initializer Exception" );
+        doThrow( expectedQdrantInitializerException ).doNothing().when( this.mockQdrantInitializer ).initialize();
+
+        IllegalArgumentException expectedMarkdownLoaderException =
+                new IllegalArgumentException( "Markdown Loader Exception" );
+        doThrow( expectedMarkdownLoaderException ).doNothing().when( this.mockMarkdownLoader ).load( readmePath );
 
         List< List< ? >> expectedArguments =
                 List.of(
@@ -180,17 +188,25 @@ public class ApplicationContextTest
         {
             ApplicationContext applicationContext = this.getApplicationContext();
 
-            // verify that an exception from MarkdownLoader is propagated and ResponseApiService is not constructed
-            IllegalArgumentException actualException = assertThrowsExactly(
+            // verify that an exception from QdrantInitializer is propagated
+            IllegalArgumentException actualQdrantInitializerException = assertThrowsExactly(
                     IllegalArgumentException.class, applicationContext::getResponseApiService );
-            assertSame( expectedException, actualException );
+            assertSame( expectedQdrantInitializerException, actualQdrantInitializerException );
+
+            // verify that an exception from MarkdownLoader is propagated
+            IllegalArgumentException actualMarkdownLoaderException = assertThrowsExactly(
+                    IllegalArgumentException.class, applicationContext::getResponseApiService );
+            assertSame( expectedMarkdownLoaderException, actualMarkdownLoaderException );
+
+            // verify that ResponseApiService is not constructed yet
             assertThat( actualArguments ).isEmpty();
 
-            // verify that a second attempt works
+            // verify that a third attempt works
             ResponseApiService actualResponseApiService = applicationContext.getResponseApiService();
             assertSame( actualResponseApiService, applicationContext.getResponseApiService() );
             assertEquals( expectedArguments, actualArguments );
             assertSame( mocked.constructed().getFirst(), actualResponseApiService );
+            verify( this.mockQdrantInitializer, times( 3 )).initialize();
             verify( this.mockMarkdownLoader, times( 2 )).load( readmePath );
 
             // verify that a previously constructed ResponseApiService is not returned after closing ApplicationContext
@@ -204,6 +220,7 @@ public class ApplicationContextTest
     private ApplicationContext getApplicationContext()
     {
         return new ApplicationContext(
+                this.mockQdrantInitializer,
                 this.mockMarkdownLoader,
                 this.mockEmbeddingService,
                 this.mockEmbeddingCacheService,

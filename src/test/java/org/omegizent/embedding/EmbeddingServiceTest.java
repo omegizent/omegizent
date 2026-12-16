@@ -71,18 +71,19 @@ class EmbeddingServiceTest
     }
 
     @Test
-    void testGetEmbedding_cacheHit_defaultEmbeddingModel()
+    void testGetEmbedding_cacheHit()
     {
-        String input = "testGetEmbedding_cacheHit_defaultEmbeddingModel";
-        EmbeddingModel defaultEmbeddingModel = EmbeddingModel.TEXT_EMBEDDING_3_LARGE;
+        String input = "testGetEmbedding_cacheHit";
 
-        ImmutableDoubleArray vector = TestSupport.getVector( 4_100, defaultEmbeddingModel );
-        EmbeddingVector embeddingVector = new EmbeddingVector( 4_100, defaultEmbeddingModel, vector );
+        when( this.mockEmbeddingModel.getVectorLength() ).thenReturn( 10 );
 
-        EmbeddingService embeddingService =
-                new EmbeddingService( this.mockEmbeddingCacheService, this.mockEmbeddingApiService );
+        ImmutableDoubleArray vector = TestSupport.getVector( 4_100, this.mockEmbeddingModel );
+        EmbeddingVector embeddingVector = new EmbeddingVector( 4_100, this.mockEmbeddingModel, vector );
 
-        when( this.mockEmbeddingCacheService.getEmbedding( defaultEmbeddingModel, input ))
+        EmbeddingService embeddingService = new EmbeddingService(
+                this.mockEmbeddingModel, this.mockEmbeddingCacheService, this.mockEmbeddingApiService );
+
+        when( this.mockEmbeddingCacheService.getEmbedding( this.mockEmbeddingModel, input ))
                 .thenReturn( embeddingVector );
 
         EmbeddingVector actualEmbeddingVector = embeddingService.getEmbedding( input );

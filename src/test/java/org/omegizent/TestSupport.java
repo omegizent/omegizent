@@ -72,11 +72,16 @@ public class TestSupport
     }
 
     public static void deleteCollection(
-            QdrantClientFactory qdrantClientFactory, String collectionName, TaskRunner taskRunner )
+            QdrantClientFactory qdrantClientFactory,
+            TaskRunner          taskRunner,
+            String              collectionName )
     {
-        try( QdrantClient qdrantClient = qdrantClientFactory.create() )
+        String taskName = TestSupport.class.getSimpleName() + " - Delete Collection - " + collectionName;
+
+        try ( QdrantClient qdrantClient = qdrantClientFactory.create() )
         {
-            taskRunner.run( "Test Util - Delete Collection", false,
+            taskRunner.run(
+                    taskName, false,
                     () -> qdrantClient.deleteCollectionAsync( collectionName ).get() );
         }
     }

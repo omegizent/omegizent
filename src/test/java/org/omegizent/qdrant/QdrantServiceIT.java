@@ -45,7 +45,7 @@ class QdrantServiceIT
     void tearDown()
     {
         String collectionName = this.collectionNamePrefix + this.embeddingModel.getName();
-        TestSupport.deleteCollection( this.qdrantClientFactory, collectionName, this.taskRunner );
+        TestSupport.deleteCollection( this.qdrantClientFactory, this.taskRunner, collectionName );
     }
 
     @Test
@@ -65,6 +65,9 @@ class QdrantServiceIT
         try ( QdrantService qdrantService = new QdrantService(
                 this.collectionNamePrefix, false, this.taskRunner, this.qdrantClientFactory ))
         {
+            QdrantInitializer qdrantInitializer = new QdrantInitializer( this.embeddingModel, qdrantService );
+            qdrantInitializer.initialize();
+
             for ( int i = 0; i < inputCount; i++ )
             {
                 String resourceName = String.format( "%s-input-%d.json", className, i );
@@ -97,6 +100,9 @@ class QdrantServiceIT
                 assertEquals( expectedResults.get( i ).id(), actualResults.get( i ).id(), "Search Result ID " + i );
                 assertThat( scoreDelta ).as( "Score Delta " + i ).isLessThanOrEqualTo( scoreDeltaThreshold );
             }
+
+            qdrantService.clearCollection( this.embeddingModel );
+            assertEquals( 0, qdrantService.search( queryEmbeddingVector ).size() );
         }
     }
 

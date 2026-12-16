@@ -19,12 +19,14 @@ limitations under the License.
 package org.omegizent;
 
 import org.omegizent.embedding.EmbeddingCacheService;
+import org.omegizent.embedding.EmbeddingModel;
 import org.omegizent.embedding.EmbeddingService;
 import org.omegizent.embedding.SQLiteConnectionFactory;
 import org.omegizent.ingest.markdown.MarkdownLoader;
 import org.omegizent.openai.EmbeddingApiService;
 import org.omegizent.openai.OpenAiApiCaller;
 import org.omegizent.openai.ResponseApiService;
+import org.omegizent.qdrant.QdrantInitializer;
 import org.omegizent.qdrant.QdrantService;
 
 import org.jooq.DSLContext;
@@ -35,7 +37,10 @@ import java.sql.Connection;
 
 public class ApplicationContext implements AutoCloseable
 {
+    private final EmbeddingModel embeddingModel = EmbeddingModel.TEXT_EMBEDDING_3_LARGE;
+
     private ResponseApiService      responseApiService;
+    private QdrantInitializer       qdrantInitializer;
     private MarkdownLoader          markdownLoader;
     private EmbeddingService        embeddingService;
     private EmbeddingCacheService   embeddingCacheService;
@@ -54,6 +59,7 @@ public class ApplicationContext implements AutoCloseable
      * Allows the default configuration to be overridden, primarily to support testing.
      */
     ApplicationContext(
+            QdrantInitializer     qdrantInitializer,
             MarkdownLoader        markdownLoader,
             EmbeddingService      embeddingService,
             EmbeddingCacheService embeddingCacheService,
@@ -61,6 +67,7 @@ public class ApplicationContext implements AutoCloseable
             OpenAiApiCaller       openAiApiCaller,
             Connection            connection )
     {
+        this.qdrantInitializer     = qdrantInitializer;
         this.markdownLoader        = markdownLoader;
         this.embeddingService      = embeddingService;
         this.embeddingCacheService = embeddingCacheService;
@@ -91,6 +98,7 @@ public class ApplicationContext implements AutoCloseable
 
         if ( this.responseApiService == null )
         {
+            this.getQdrantInitializer().initialize();
             this.getMarkdownLoader().load( Paths.get( "readme.md" ));
 
             this.responseApiService = new ResponseApiService(
@@ -101,6 +109,13 @@ public class ApplicationContext implements AutoCloseable
         }
 
         return this.responseApiService;
+    }
+
+    private QdrantInitializer getQdrantInitializer()
+    {
+        if ( this.qdrantInitializer == null )
+            this.qdrantInitializer = new QdrantInitializer( this.embeddingModel, this.getQdrantService() );
+        return this.qdrantInitializer;
     }
 
     private MarkdownLoader getMarkdownLoader()
@@ -114,7 +129,7 @@ public class ApplicationContext implements AutoCloseable
     {
         if ( this.embeddingService == null )
             this.embeddingService = new EmbeddingService(
-                    this.getEmbeddingCacheService(), this.getEmbeddingApiService() );
+                    this.embeddingModel, this.getEmbeddingCacheService(), this.getEmbeddingApiService() );
         return this.embeddingService;
     }
 
