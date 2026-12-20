@@ -22,6 +22,9 @@ import org.omegizent.embedding.EmbeddingModel;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -61,21 +64,75 @@ public class QdrantInitializerTest
     }
 
     @Test
-    void testInitialize()
+    void testInitialize_missingCollection()
     {
+        when( this.mockQdrantService.collectionExists( this.mockEmbeddingModel )).thenReturn( false );
+
         QdrantInitializer qdrantInitializer = new QdrantInitializer( this.mockEmbeddingModel, this.mockQdrantService );
-
-        when( this.mockQdrantService.collectionExists( this.mockEmbeddingModel )).thenReturn( false, true );
-
-        qdrantInitializer.initialize();
         qdrantInitializer.initialize();
 
         InOrder inOrder = inOrder( this.mockQdrantService );
         inOrder.verify( this.mockQdrantService ).collectionExists( this.mockEmbeddingModel );
         inOrder.verify( this.mockQdrantService ).createCollection( this.mockEmbeddingModel );
-        inOrder.verify( this.mockQdrantService ).collectionExists( this.mockEmbeddingModel );
-        inOrder.verify( this.mockQdrantService ).clearCollection(  this.mockEmbeddingModel );
+        inOrder.verify( this.mockQdrantService ).setSchemaVersion( this.mockEmbeddingModel, 1L );
+        inOrder.verifyNoMoreInteractions();
+        verifyNoMoreInteractions( this.mockQdrantService );
+    }
 
+    @ParameterizedTest
+    @NullSource
+    @ValueSource( longs = 0L )
+    void testInitialize_missingOrOldSchemaVersion( Long schemaVersion )
+    {
+        when( this.mockQdrantService.collectionExists( this.mockEmbeddingModel )).thenReturn( true );
+        when( this.mockQdrantService.getSchemaVersion( this.mockEmbeddingModel )).thenReturn( schemaVersion );
+
+        QdrantInitializer qdrantInitializer = new QdrantInitializer( this.mockEmbeddingModel, this.mockQdrantService );
+        qdrantInitializer.initialize();
+
+        InOrder inOrder = inOrder( this.mockQdrantService );
+        inOrder.verify( this.mockQdrantService ).collectionExists( this.mockEmbeddingModel );
+        inOrder.verify( this.mockQdrantService ).getSchemaVersion( this.mockEmbeddingModel );
+        inOrder.verify( this.mockQdrantService ).deleteCollection( this.mockEmbeddingModel );
+        inOrder.verify( this.mockQdrantService ).createCollection( this.mockEmbeddingModel );
+        inOrder.verify( this.mockQdrantService ).setSchemaVersion( this.mockEmbeddingModel, 1L );
+        inOrder.verifyNoMoreInteractions();
+        verifyNoMoreInteractions( this.mockQdrantService );
+    }
+
+    @Test
+    void testInitialize_unsupportedSchemaVersion()
+    {
+        when( this.mockQdrantService.collectionExists( this.mockEmbeddingModel )).thenReturn( true );
+        when( this.mockQdrantService.getSchemaVersion( this.mockEmbeddingModel )).thenReturn( 8_192L );
+
+        QdrantInitializer qdrantInitializer = new QdrantInitializer( this.mockEmbeddingModel, this.mockQdrantService );
+
+        IllegalStateException exception =
+                assertThrowsExactly( IllegalStateException.class, qdrantInitializer::initialize );
+
+        assertEquals( "Unsupported Schema Version: 8192", exception.getMessage() );
+
+        InOrder inOrder = inOrder( this.mockQdrantService );
+        inOrder.verify( this.mockQdrantService ).collectionExists( this.mockEmbeddingModel );
+        inOrder.verify( this.mockQdrantService ).getSchemaVersion( this.mockEmbeddingModel );
+        inOrder.verifyNoMoreInteractions();
+        verifyNoMoreInteractions( this.mockQdrantService );
+    }
+
+    @Test
+    void testInitialize_currentSchemaVersion()
+    {
+        when( this.mockQdrantService.collectionExists( this.mockEmbeddingModel )).thenReturn( true );
+        when( this.mockQdrantService.getSchemaVersion( this.mockEmbeddingModel )).thenReturn( 1L );
+
+        QdrantInitializer qdrantInitializer = new QdrantInitializer( this.mockEmbeddingModel, this.mockQdrantService );
+        qdrantInitializer.initialize();
+
+        InOrder inOrder = inOrder( this.mockQdrantService );
+        inOrder.verify( this.mockQdrantService ).collectionExists( this.mockEmbeddingModel );
+        inOrder.verify( this.mockQdrantService ).getSchemaVersion( this.mockEmbeddingModel );
+        inOrder.verify( this.mockQdrantService ).clearCollection( this.mockEmbeddingModel );
         inOrder.verifyNoMoreInteractions();
         verifyNoMoreInteractions( this.mockQdrantService );
     }
