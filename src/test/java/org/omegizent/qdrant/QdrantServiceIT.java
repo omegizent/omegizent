@@ -33,6 +33,9 @@ import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class QdrantServiceIT
 {
@@ -62,8 +65,8 @@ class QdrantServiceIT
         expectedResults.add( new SearchResult( 4, 0.07297595f ));
         expectedResults.add( new SearchResult( 5, 0.07286711f ));
 
-        try ( QdrantService qdrantService = new QdrantService(
-                this.collectionNamePrefix, false, this.taskRunner, this.qdrantClientFactory ))
+        try ( QdrantService qdrantService =
+                      new QdrantService( this.collectionNamePrefix, false, this.taskRunner, this.qdrantClientFactory ))
         {
             QdrantInitializer qdrantInitializer = new QdrantInitializer( this.embeddingModel, qdrantService );
             qdrantInitializer.initialize();
@@ -103,6 +106,40 @@ class QdrantServiceIT
 
             qdrantService.clearCollection( this.embeddingModel );
             assertEquals( 0, qdrantService.search( queryEmbeddingVector ).size() );
+        }
+    }
+
+    @Test
+    void testDeleteCollection()
+    {
+        try ( QdrantService qdrantService =
+                      new QdrantService( this.collectionNamePrefix, false, this.taskRunner, this.qdrantClientFactory ))
+        {
+            assertFalse( qdrantService.collectionExists( this.embeddingModel ));
+            qdrantService.createCollection( this.embeddingModel );
+            assertTrue( qdrantService.collectionExists( this.embeddingModel ));
+            qdrantService.deleteCollection( this.embeddingModel );
+            assertFalse( qdrantService.collectionExists( this.embeddingModel ));
+            qdrantService.createCollection( this.embeddingModel );
+            assertTrue( qdrantService.collectionExists( this.embeddingModel ));
+        }
+    }
+
+    @Test
+    void testSchemaVersion()
+    {
+        try ( QdrantService qdrantService =
+                      new QdrantService( this.collectionNamePrefix, false, this.taskRunner, this.qdrantClientFactory ))
+        {
+            qdrantService.createCollection( this.embeddingModel );
+
+            assertNull( qdrantService.getSchemaVersion( this.embeddingModel ));
+            qdrantService.setSchemaVersion( this.embeddingModel, 42L );
+            assertEquals( 42L, qdrantService.getSchemaVersion( this.embeddingModel ));
+            qdrantService.setSchemaVersion( this.embeddingModel, 67L );
+            assertEquals( 67L, qdrantService.getSchemaVersion( this.embeddingModel ));
+            qdrantService.setSchemaVersion( this.embeddingModel, null );
+            assertNull( qdrantService.getSchemaVersion( this.embeddingModel ));
         }
     }
 

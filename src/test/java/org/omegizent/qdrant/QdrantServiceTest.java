@@ -29,6 +29,7 @@ import org.omegizent.embedding.ImmutableDoubleArray;
 
 import com.google.common.util.concurrent.ListenableFuture;
 import io.qdrant.client.QdrantClient;
+import io.qdrant.client.ValueFactory;
 import io.qdrant.client.VectorsFactory;
 import io.qdrant.client.grpc.Collections;
 import io.qdrant.client.grpc.Common;
@@ -48,9 +49,11 @@ import static io.qdrant.client.QueryFactory.nearest;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrowsExactly;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.Mockito.inOrder;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
@@ -66,10 +69,11 @@ class QdrantServiceTest
     @Mock private QdrantClientFactory                                         mockQdrantClientFactory;
     @Mock private QdrantClient                                                mockQdrantClient;
     @Mock private EmbeddingModel                                              mockEmbeddingModel;
-    @Mock private ListenableFuture< Boolean >                                 mockBooleanListenableFuture;
-    @Mock private ListenableFuture< Collections.CollectionOperationResponse > mockCollectionResponseListenableFuture;
     @Mock private ListenableFuture< Points.UpdateResult >                     mockUpdateResultListenableFuture;
     @Mock private ListenableFuture< List< Points.ScoredPoint >>               mockScoredPointsListenableFuture;
+    @Mock private ListenableFuture< Boolean >                                 mockBooleanListenableFuture;
+    @Mock private ListenableFuture< Collections.CollectionOperationResponse > mockCollectionResponseListenableFuture;
+    @Mock private ListenableFuture< Collections.CollectionInfo >              mockCollectionInfoListenableFuture;
 
     @Test
     void testConstructor_nullCollectionNamePrefix()
@@ -283,6 +287,35 @@ class QdrantServiceTest
     }
 
     @Test
+    void testDeleteCollection_nullEmbeddingModel()
+    {
+        try ( QdrantService qdrantService = this.createQdrantService( false ))
+        {
+            IllegalArgumentException exception = assertThrowsExactly(
+                    IllegalArgumentException.class,
+                    () -> qdrantService.deleteCollection( null ));
+
+            assertEquals( "Embedding model must not be null.", exception.getMessage() );
+        }
+    }
+
+    @Test
+    void testDeleteCollection_success() throws Exception
+    {
+        String testName = "testDeleteCollection_success";
+        when( this.mockEmbeddingModel.getName() ).thenReturn( testName );
+
+        when( this.mockQdrantClient.deleteCollectionAsync( this.getCollectionName() ))
+                .thenReturn( this.mockCollectionResponseListenableFuture );
+
+        try ( QdrantService qdrantService = this.createQdrantService( false ))
+        {
+            qdrantService.deleteCollection( this.mockEmbeddingModel );
+            verify( this.mockCollectionResponseListenableFuture ).get();
+        }
+    }
+
+    @Test
     void testClearCollection_nullEmbeddingModel()
     {
         try ( QdrantService qdrantService = this.createQdrantService( false ))
@@ -308,6 +341,119 @@ class QdrantServiceTest
         {
             qdrantService.clearCollection( this.mockEmbeddingModel );
             verify( this.mockUpdateResultListenableFuture ).get();
+        }
+    }
+
+    @Test
+    void testGetSchemaVersion_nullEmbeddingModel()
+    {
+        try ( QdrantService qdrantService = this.createQdrantService( false ))
+        {
+            IllegalArgumentException exception = assertThrowsExactly(
+                    IllegalArgumentException.class,
+                    () -> qdrantService.getSchemaVersion( null ));
+
+            assertEquals( "Embedding model must not be null.", exception.getMessage() );
+        }
+    }
+
+    @Test
+    void testGetSchemaVersion_invalidSchemaVersion() throws Exception
+    {
+        String testName = "testGetSchemaVersion_invalidSchemaVersion";
+        when( this.mockEmbeddingModel.getName() ).thenReturn( testName );
+
+        Collections.CollectionInfo collectionInfo_invalidSchemaVersion = Collections.CollectionInfo
+                .newBuilder().setConfig( Collections.CollectionConfig.newBuilder().putMetadata(
+                        "omegizent_schema_version", ValueFactory.value( "Broken" )))
+                .build();
+
+        when( this.mockQdrantClient.getCollectionInfoAsync( this.getCollectionName() ))
+                .thenReturn( this.mockCollectionInfoListenableFuture );
+        when( this.mockCollectionInfoListenableFuture.get() )
+                .thenReturn( collectionInfo_invalidSchemaVersion );
+
+        try ( QdrantService qdrantService = this.createQdrantService( false ))
+        {
+            IllegalStateException exception = assertThrowsExactly(
+                    IllegalStateException.class,
+                    () -> qdrantService.getSchemaVersion( this.mockEmbeddingModel ));
+
+            String expectedMessage = String.format(
+                    "QdrantService - Get Schema Version - %s, Invalid Schema Version: string_value: \"Broken\"",
+                    this.getCollectionName() );
+
+            assertEquals( expectedMessage, exception.getMessage() );
+        }
+    }
+
+    @Test
+    void testGetSchemaVersion_success() throws Exception
+    {
+        String testName = "testGetSchemaVersion_success";
+        when( this.mockEmbeddingModel.getName() ).thenReturn( testName );
+
+        Collections.CollectionInfo collectionInfo_noSchemaVersion = Collections.CollectionInfo.getDefaultInstance();
+
+        Collections.CollectionInfo collectionInfo_withSchemaVersion = Collections.CollectionInfo
+                .newBuilder().setConfig( Collections.CollectionConfig.newBuilder().putMetadata(
+                        "omegizent_schema_version", ValueFactory.value( 11L )))
+                .build();
+
+        when( this.mockQdrantClient.getCollectionInfoAsync( this.getCollectionName() ))
+                .thenReturn( this.mockCollectionInfoListenableFuture );
+        when( this.mockCollectionInfoListenableFuture.get() )
+                .thenReturn( collectionInfo_noSchemaVersion, collectionInfo_withSchemaVersion );
+
+        try ( QdrantService qdrantService = this.createQdrantService( false ))
+        {
+            assertNull( qdrantService.getSchemaVersion( this.mockEmbeddingModel ));
+            assertEquals( 11L, qdrantService.getSchemaVersion( this.mockEmbeddingModel ));
+        }
+    }
+
+    @Test
+    void testSetSchemaVersion_nullEmbeddingModel()
+    {
+        try ( QdrantService qdrantService = this.createQdrantService( false ))
+        {
+            IllegalArgumentException exception = assertThrowsExactly(
+                    IllegalArgumentException.class,
+                    () -> qdrantService.setSchemaVersion( null, 7L ));
+
+            assertEquals( "Embedding model must not be null.", exception.getMessage() );
+        }
+    }
+
+    @Test
+    void testSetSchemaVersion_success() throws Exception
+    {
+        String testName = "testSetSchemaVersion_success";
+        when( this.mockEmbeddingModel.getName() ).thenReturn( testName );
+
+        Collections.UpdateCollection updateCollection_nullSchemaVersion = Collections.UpdateCollection
+                .newBuilder()
+                .setCollectionName( this.getCollectionName() )
+                .putMetadata( "omegizent_schema_version", ValueFactory.nullValue() )
+                .build();
+
+        Collections.UpdateCollection updateCollection_nonNullSchemaVersion = Collections.UpdateCollection
+                .newBuilder()
+                .setCollectionName( this.getCollectionName() )
+                .putMetadata( "omegizent_schema_version", ValueFactory.value( 42L ))
+                .build();
+
+        when( this.mockQdrantClient.updateCollectionAsync( updateCollection_nullSchemaVersion ))
+                .thenReturn( this.mockCollectionResponseListenableFuture );
+        when( this.mockQdrantClient.updateCollectionAsync( updateCollection_nonNullSchemaVersion ))
+                .thenReturn( this.mockCollectionResponseListenableFuture );
+
+        try ( QdrantService qdrantService = this.createQdrantService( false ))
+        {
+            qdrantService.setSchemaVersion( this.mockEmbeddingModel, null );
+            qdrantService.setSchemaVersion( this.mockEmbeddingModel, 42L );
+
+            verify( this.mockCollectionResponseListenableFuture, times( 2 )).get();
         }
     }
 

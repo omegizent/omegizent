@@ -23,9 +23,11 @@ import org.omegizent.embedding.EmbeddingModel;
 import org.omegizent.embedding.EmbeddingVector;
 
 import io.qdrant.client.QdrantClient;
+import io.qdrant.client.ValueFactory;
 import io.qdrant.client.VectorsFactory;
 import io.qdrant.client.grpc.Collections;
 import io.qdrant.client.grpc.Common;
+import io.qdrant.client.grpc.JsonWithInt;
 import io.qdrant.client.grpc.Points;
 
 import java.util.List;
@@ -35,6 +37,8 @@ import static io.qdrant.client.QueryFactory.nearest;
 
 public class QdrantService implements AutoCloseable
 {
+    private static final String SCHEMA_VERSION_KEY = "omegizent_schema_version";
+
     private final String       collectionNamePrefix;
     private final boolean      logSummary;
     private final TaskRunner   taskRunner;
@@ -143,6 +147,16 @@ public class QdrantService implements AutoCloseable
                 () -> this.qdrantClient.createCollectionAsync( collectionName, vectorParams ).get() );
     }
 
+    void deleteCollection( EmbeddingModel embeddingModel )
+    {
+        String collectionName = this.getCollectionName( embeddingModel );
+        String taskName = this.getClass().getSimpleName() + " - Delete Collection - " + collectionName;
+
+        this.taskRunner.run(
+                taskName, this.logSummary,
+                () -> this.qdrantClient.deleteCollectionAsync( collectionName ).get() );
+    }
+
     void clearCollection( EmbeddingModel embeddingModel )
     {
         String collectionName = this.getCollectionName( embeddingModel );
@@ -151,6 +165,45 @@ public class QdrantService implements AutoCloseable
         this.taskRunner.run(
                 taskName, this.logSummary,
                 () -> this.qdrantClient.deleteAsync( collectionName, Common.Filter.newBuilder().build() ).get() );
+    }
+
+    Long getSchemaVersion( EmbeddingModel embeddingModel )
+    {
+        String collectionName = this.getCollectionName( embeddingModel );
+        String taskName = this.getClass().getSimpleName() + " - Get Schema Version - " + collectionName;
+
+        Collections.CollectionInfo collectionInfo = this.taskRunner.get(
+                taskName, this.logSummary,
+                () -> this.qdrantClient.getCollectionInfoAsync( collectionName ).get() );
+
+        JsonWithInt.Value value = collectionInfo.getConfig().getMetadataMap().get( QdrantService.SCHEMA_VERSION_KEY );
+
+        if ( value == null ) return null;
+
+        if ( !value.hasIntegerValue() )
+            throw new IllegalStateException( taskName + ", Invalid Schema Version: " + value.toString().trim() );
+
+        return value.getIntegerValue();
+    }
+
+    void setSchemaVersion( EmbeddingModel embeddingModel, Long schemaVersion )
+    {
+        String collectionName = this.getCollectionName( embeddingModel );
+        String taskName = this.getClass().getSimpleName() + " - Set Schema Version - " + collectionName;
+
+        JsonWithInt.Value value = schemaVersion == null
+                ? ValueFactory.nullValue()
+                : ValueFactory.value( schemaVersion );
+
+        Collections.UpdateCollection updateCollection = Collections.UpdateCollection
+                .newBuilder()
+                .setCollectionName( collectionName )
+                .putMetadata( QdrantService.SCHEMA_VERSION_KEY, value )
+                .build();
+
+        this.taskRunner.run(
+                taskName, this.logSummary,
+                () -> this.qdrantClient.updateCollectionAsync( updateCollection ).get() );
     }
 
     private String getCollectionName( EmbeddingModel embeddingModel )

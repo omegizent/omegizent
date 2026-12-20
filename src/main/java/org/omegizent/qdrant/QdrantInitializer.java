@@ -22,6 +22,8 @@ import org.omegizent.embedding.EmbeddingModel;
 
 public class QdrantInitializer
 {
+    private static final long SCHEMA_VERSION = 1;
+
     private final EmbeddingModel embeddingModel;
     private final QdrantService  qdrantService;
 
@@ -38,10 +40,24 @@ public class QdrantInitializer
     {
         if ( this.qdrantService.collectionExists( this.embeddingModel ))
         {
-            this.qdrantService.clearCollection( this.embeddingModel );
-            return;
+            Long schemaVersion = this.qdrantService.getSchemaVersion( this.embeddingModel );
+
+            if ( schemaVersion != null )
+            {
+                if ( schemaVersion == QdrantInitializer.SCHEMA_VERSION )
+                {
+                    this.qdrantService.clearCollection( this.embeddingModel );
+                    return;
+                }
+
+                if ( schemaVersion > QdrantInitializer.SCHEMA_VERSION )
+                    throw new IllegalStateException( "Unsupported Schema Version: " + schemaVersion );
+            }
+
+            this.qdrantService.deleteCollection( this.embeddingModel );
         }
 
         this.qdrantService.createCollection( this.embeddingModel );
+        this.qdrantService.setSchemaVersion( this.embeddingModel, QdrantInitializer.SCHEMA_VERSION );
     }
 }
