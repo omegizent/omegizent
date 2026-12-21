@@ -460,14 +460,14 @@ langchain-core = ">=1.4.7,<2.0.0"
 
 [[package]]
 name = "langsmith"
-version = "0.17.0"
+version = "0.18.0"
 description = "Client library to connect to the LangSmith Observability and Evaluation Platform."
 optional = false
 python-versions = ">=3.11"
 groups = ["main"]
 files = [
-    {file = "langsmith-0.17.0-py3-none-any.whl", hash = "sha256:70da2b721fe14ee06b7d1a4928a6198c1d3bf3f4d816e68cf6a7f7b2676398f6"},
-    {file = "langsmith-0.17.0.tar.gz", hash = "sha256:fd30b7a7ead0acb29dc519bcb0ecdd77dd7374c264a7c3f5b88f6c8ecf475d20"},
+    {file = "langsmith-0.18.0-py3-none-any.whl", hash = "sha256:60af85be6e2386dcb54f006ef2836e81639e38a6f7ddf7e81a28c06012b6d103"},
+    {file = "langsmith-0.18.0.tar.gz", hash = "sha256:10def7d947a0003d59ef183df32f3c31ae68e77334a43e1ca5d010405dc39477"},
 ]
 
 [package.dependencies]
@@ -481,7 +481,7 @@ requests = ">=2.0.0"
 requests-toolbelt = ">=1.0.0"
 sniffio = "*"
 typing-extensions = ">=4.14,<5"
-uuid-utils = ">=0.12.0,<1.0"
+uuid-utils = ">=0.12.0,<2.0"
 websockets = ">=15.0"
 xxhash = ">=3.0.0"
 zstandard = ">=0.23.0"
