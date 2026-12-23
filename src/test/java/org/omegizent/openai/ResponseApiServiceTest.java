@@ -19,6 +19,7 @@ limitations under the License.
 package org.omegizent.openai;
 
 import org.omegizent.ConsoleLogger;
+import org.omegizent.DocumentLocator;
 import org.omegizent.TestSupport;
 import org.omegizent.embedding.EmbeddingCacheService;
 import org.omegizent.embedding.EmbeddingModel;
@@ -197,7 +198,8 @@ class ResponseApiServiceTest
 
         this.mockOpenAiApiCallerReturn( responseNode );
         when( this.mockEmbeddingService.getEmbedding( functionQuery )).thenReturn( queryEmbeddingVector );
-        when( this.mockQdrantService.search( queryEmbeddingVector )).thenReturn( searchResults );
+        when( this.mockQdrantService.search( queryEmbeddingVector, DocumentLocator.README ))
+                .thenReturn( searchResults );
         when( this.mockEmbeddingCacheService.getInput( searchResult.id() )).thenReturn( testSearchResult );
 
         RuntimeException exception = assertThrowsExactly(
@@ -346,14 +348,16 @@ class ResponseApiServiceTest
                 } );
 
         when( this.mockEmbeddingService.getEmbedding( expectedFunctionQuery1 )).thenReturn( queryEmbeddingVector1 );
-        when( this.mockQdrantService.search( queryEmbeddingVector1 )).thenReturn( searchResults1 );
+        when( this.mockQdrantService.search( queryEmbeddingVector1, DocumentLocator.README ))
+                .thenReturn( searchResults1 );
         when( this.mockEmbeddingCacheService.getInput( expectedSearchResultId1a ))
                 .thenReturn( expectedSearchResultText1a );
         when( this.mockEmbeddingCacheService.getInput( expectedSearchResultId1b ))
                 .thenReturn( expectedSearchResultText1b );
 
         when( this.mockEmbeddingService.getEmbedding( expectedFunctionQuery2 )).thenReturn( queryEmbeddingVector2 );
-        when( this.mockQdrantService.search( queryEmbeddingVector2 )).thenReturn( searchResults2 );
+        when( this.mockQdrantService.search( queryEmbeddingVector2, DocumentLocator.README ))
+                .thenReturn( searchResults2 );
         when( this.mockEmbeddingCacheService.getInput( expectedSearchResultId2a ))
                 .thenReturn( expectedSearchResultText2a );
         when( this.mockEmbeddingCacheService.getInput( expectedSearchResultId2b ))
@@ -522,7 +526,8 @@ class ResponseApiServiceTest
         this.mockOpenAiApiCallerReturn( responseNode );
 
         when( this.mockEmbeddingService.getEmbedding( testQuery )).thenReturn( queryEmbeddingVector );
-        when( this.mockQdrantService.search( queryEmbeddingVector )).thenReturn( searchResults );
+        when( this.mockQdrantService.search( queryEmbeddingVector, DocumentLocator.README ))
+                .thenReturn( searchResults );
         when( this.mockEmbeddingCacheService.getInput( searchResult.id() )).thenReturn( testSearchResult );
 
         RuntimeException exception = assertThrowsExactly(

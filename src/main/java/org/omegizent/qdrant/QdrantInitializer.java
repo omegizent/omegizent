@@ -22,7 +22,7 @@ import org.omegizent.embedding.EmbeddingModel;
 
 public class QdrantInitializer
 {
-    private static final long SCHEMA_VERSION = 1;
+    private static final long SCHEMA_VERSION = 2;
 
     private final EmbeddingModel embeddingModel;
     private final QdrantService  qdrantService;
@@ -58,6 +58,7 @@ public class QdrantInitializer
         }
 
         this.qdrantService.createCollection( this.embeddingModel );
+        this.qdrantService.createPayloadIndex( this.embeddingModel );
         this.qdrantService.setSchemaVersion( this.embeddingModel, QdrantInitializer.SCHEMA_VERSION );
     }
 }

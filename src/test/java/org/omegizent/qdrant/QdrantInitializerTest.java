@@ -38,6 +38,8 @@ import static org.mockito.Mockito.when;
 @ExtendWith( MockitoExtension.class )
 public class QdrantInitializerTest
 {
+    private final long schemaVersion = 2L;
+
     @Mock private EmbeddingModel mockEmbeddingModel;
     @Mock private QdrantService  mockQdrantService;
 
@@ -74,14 +76,15 @@ public class QdrantInitializerTest
         InOrder inOrder = inOrder( this.mockQdrantService );
         inOrder.verify( this.mockQdrantService ).collectionExists( this.mockEmbeddingModel );
         inOrder.verify( this.mockQdrantService ).createCollection( this.mockEmbeddingModel );
-        inOrder.verify( this.mockQdrantService ).setSchemaVersion( this.mockEmbeddingModel, 1L );
+        inOrder.verify( this.mockQdrantService ).createPayloadIndex( this.mockEmbeddingModel );
+        inOrder.verify( this.mockQdrantService ).setSchemaVersion( this.mockEmbeddingModel, this.schemaVersion );
         inOrder.verifyNoMoreInteractions();
         verifyNoMoreInteractions( this.mockQdrantService );
     }
 
     @ParameterizedTest
     @NullSource
-    @ValueSource( longs = 0L )
+    @ValueSource( longs = 1L )
     void testInitialize_missingOrOldSchemaVersion( Long schemaVersion )
     {
         when( this.mockQdrantService.collectionExists( this.mockEmbeddingModel )).thenReturn( true );
@@ -95,7 +98,8 @@ public class QdrantInitializerTest
         inOrder.verify( this.mockQdrantService ).getSchemaVersion( this.mockEmbeddingModel );
         inOrder.verify( this.mockQdrantService ).deleteCollection( this.mockEmbeddingModel );
         inOrder.verify( this.mockQdrantService ).createCollection( this.mockEmbeddingModel );
-        inOrder.verify( this.mockQdrantService ).setSchemaVersion( this.mockEmbeddingModel, 1L );
+        inOrder.verify( this.mockQdrantService ).createPayloadIndex( this.mockEmbeddingModel );
+        inOrder.verify( this.mockQdrantService ).setSchemaVersion( this.mockEmbeddingModel, this.schemaVersion );
         inOrder.verifyNoMoreInteractions();
         verifyNoMoreInteractions( this.mockQdrantService );
     }
@@ -124,7 +128,7 @@ public class QdrantInitializerTest
     void testInitialize_currentSchemaVersion()
     {
         when( this.mockQdrantService.collectionExists( this.mockEmbeddingModel )).thenReturn( true );
-        when( this.mockQdrantService.getSchemaVersion( this.mockEmbeddingModel )).thenReturn( 1L );
+        when( this.mockQdrantService.getSchemaVersion( this.mockEmbeddingModel )).thenReturn( this.schemaVersion );
 
         QdrantInitializer qdrantInitializer = new QdrantInitializer( this.mockEmbeddingModel, this.mockQdrantService );
         qdrantInitializer.initialize();

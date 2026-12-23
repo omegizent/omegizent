@@ -19,6 +19,7 @@ limitations under the License.
 package org.omegizent.openai;
 
 import org.omegizent.ConsoleLogger;
+import org.omegizent.DocumentLocator;
 import org.omegizent.embedding.EmbeddingCacheService;
 import org.omegizent.embedding.EmbeddingService;
 import org.omegizent.embedding.EmbeddingVector;
@@ -354,7 +355,7 @@ public class ResponseApiService
         }
 
         EmbeddingVector queryEmbeddingVector = this.embeddingService.getEmbedding( query );
-        List< SearchResult > searchResults = this.qdrantService.search( queryEmbeddingVector );
+        List< SearchResult > searchResults = this.qdrantService.search( queryEmbeddingVector, DocumentLocator.README );
 
         int maxIdLength = !this.logFunctionCalls ? 1 : searchResults.stream()
                 .mapToInt( searchResult -> String.format( "%,d", searchResult.id() ).length() )
