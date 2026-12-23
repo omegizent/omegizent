@@ -18,7 +18,9 @@ limitations under the License.
 
 package org.omegizent.ingest.markdown;
 
+import org.omegizent.DocumentLocator;
 import org.omegizent.embedding.EmbeddingService;
+import org.omegizent.embedding.EmbeddingVector;
 import org.omegizent.qdrant.QdrantService;
 
 import java.nio.file.Path;
@@ -49,7 +51,12 @@ public class MarkdownLoader
     {
         if ( path == null ) throw new IllegalArgumentException( "Path must not be null." );
 
+        List< String > documentLocatorList = List.of( DocumentLocator.README );
         List< String > chunks = this.markdownSplitter.split( path );
-        for ( String chunk : chunks ) this.qdrantService.upsert( this.embeddingService.getEmbedding( chunk ));
+        for ( String chunk : chunks )
+        {
+            EmbeddingVector embeddingVector = this.embeddingService.getEmbedding( chunk );
+            this.qdrantService.upsert( embeddingVector, documentLocatorList );
+        }
     }
 }

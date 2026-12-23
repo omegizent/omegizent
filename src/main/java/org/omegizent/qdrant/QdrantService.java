@@ -22,7 +22,10 @@ import org.omegizent.TaskRunner;
 import org.omegizent.embedding.EmbeddingModel;
 import org.omegizent.embedding.EmbeddingVector;
 
+import io.qdrant.client.ConditionFactory;
+import io.qdrant.client.PointIdFactory;
 import io.qdrant.client.QdrantClient;
+import io.qdrant.client.QueryFactory;
 import io.qdrant.client.ValueFactory;
 import io.qdrant.client.VectorsFactory;
 import io.qdrant.client.grpc.Collections;
@@ -31,13 +34,12 @@ import io.qdrant.client.grpc.JsonWithInt;
 import io.qdrant.client.grpc.Points;
 
 import java.util.List;
-
-import static io.qdrant.client.PointIdFactory.id;
-import static io.qdrant.client.QueryFactory.nearest;
+import java.util.Map;
 
 public class QdrantService implements AutoCloseable
 {
-    private static final String SCHEMA_VERSION_KEY = "omegizent_schema_version";
+    private static final String SCHEMA_VERSION_METADATA_KEY = "omegizent_schema_version";
+    private static final String DOCUMENT_LOCATORS_PAYLOAD_KEY = "document_locators";
 
     private final String       collectionNamePrefix;
     private final boolean      logSummary;
@@ -80,18 +82,39 @@ public class QdrantService implements AutoCloseable
         this.qdrantClient.close();
     }
 
-    public void upsert( EmbeddingVector embeddingVector )
+    public void upsert( EmbeddingVector embeddingVector, List< String > documentLocatorList )
     {
         if ( embeddingVector == null ) throw new IllegalArgumentException( "Embedding vector must not be null." );
+        if ( documentLocatorList == null )
+            throw new IllegalArgumentException( "Document locator list must not be null." );
+        if ( documentLocatorList.isEmpty() )
+            throw new IllegalArgumentException( "Document locator list must not be empty." );
+
+        for ( String documentLocator : documentLocatorList )
+        {
+            if ( documentLocator == null )
+                throw new IllegalArgumentException(
+                        "Document locator list must not contain a null document locator." );
+            if ( documentLocator.isEmpty() )
+                throw new IllegalArgumentException(
+                        "Document locator list must not contain an empty document locator." );
+        }
 
         EmbeddingModel embeddingModel = embeddingVector.embeddingModel();
         String collectionName = this.getCollectionName( embeddingModel );
         String taskName = this.getClass().getSimpleName() + " - Upsert - " + collectionName;
         String startMessage = String.format( "Point ID: %,d", embeddingVector.id() );
 
+        JsonWithInt.Value documentLocators =
+                ValueFactory.list( documentLocatorList.stream().map( ValueFactory::value ).toList() );
+
+        Map< String, JsonWithInt.Value > payload =
+                Map.of( QdrantService.DOCUMENT_LOCATORS_PAYLOAD_KEY, documentLocators );
+
         Points.PointStruct point = Points.PointStruct.newBuilder()
-                .setId( id( embeddingVector.id() ))
+                .setId( PointIdFactory.id( embeddingVector.id() ))
                 .setVectors( VectorsFactory.vectors( embeddingVector.vector().toFloatArray() ))
+                .putAllPayload( payload )
                 .build();
 
         this.taskRunner.run(
@@ -99,17 +122,26 @@ public class QdrantService implements AutoCloseable
                 () -> this.qdrantClient.upsertAsync( collectionName, List.of( point )).get() );
     }
 
-    public List< SearchResult > search( EmbeddingVector embeddingVector )
+    public List< SearchResult > search( EmbeddingVector embeddingVector, String documentLocator )
     {
         if ( embeddingVector == null ) throw new IllegalArgumentException( "Embedding vector must not be null." );
+        if ( documentLocator == null ) throw new IllegalArgumentException( "Document locator must not be null." );
+        if ( documentLocator.isEmpty() ) throw new IllegalArgumentException( "Document locator must not be empty." );
 
         EmbeddingModel embeddingModel = embeddingVector.embeddingModel();
         String collectionName = this.getCollectionName( embeddingModel );
         String taskName = this.getClass().getSimpleName() + " - Search - " + collectionName;
 
+        Common.Condition documentLocatorCondition =
+                ConditionFactory.matchKeyword( QdrantService.DOCUMENT_LOCATORS_PAYLOAD_KEY, documentLocator );
+
+        Common.Filter documentLocatorFilter =
+                Common.Filter.newBuilder().addMust( documentLocatorCondition ).build();
+
         Points.QueryPoints query = Points.QueryPoints.newBuilder()
                 .setCollectionName( collectionName )
-                .setQuery( nearest( embeddingVector.vector().toFloatArray() ))
+                .setQuery( QueryFactory.nearest( embeddingVector.vector().toFloatArray() ))
+                .setFilter( documentLocatorFilter )
                 .build();
 
         List< Points.ScoredPoint > points = this.taskRunner.get(
@@ -137,14 +169,33 @@ public class QdrantService implements AutoCloseable
         String collectionName = this.getCollectionName( embeddingModel );
         String taskName = this.getClass().getSimpleName() + " - Create Collection - " + collectionName;
 
-        Collections.VectorParams vectorParams = Collections.VectorParams.newBuilder()
+        Collections.VectorParams vectorParams = Collections.VectorParams
+                .newBuilder()
                 .setDistance( Collections.Distance.Cosine )
                 .setSize( embeddingModel.getVectorLength() )
                 .build();
 
+        Collections.VectorsConfig vectorsConfig = Collections.VectorsConfig
+                .newBuilder()
+                .setParams( vectorParams )
+                .build();
+
+        Collections.StrictModeConfig strictModeConfig = Collections.StrictModeConfig
+                .newBuilder()
+                .setEnabled( true )
+                .setUnindexedFilteringRetrieve( false )
+                .build();
+
+        Collections.CreateCollection createCollection = Collections.CreateCollection
+                .newBuilder()
+                .setCollectionName( collectionName )
+                .setVectorsConfig( vectorsConfig )
+                .setStrictModeConfig( strictModeConfig )
+                .build();
+
         this.taskRunner.run(
                 taskName, this.logSummary,
-                () -> this.qdrantClient.createCollectionAsync( collectionName, vectorParams ).get() );
+                () -> this.qdrantClient.createCollectionAsync( createCollection ).get() );
     }
 
     void deleteCollection( EmbeddingModel embeddingModel )
@@ -167,6 +218,22 @@ public class QdrantService implements AutoCloseable
                 () -> this.qdrantClient.deleteAsync( collectionName, Common.Filter.newBuilder().build() ).get() );
     }
 
+    void createPayloadIndex( EmbeddingModel embeddingModel )
+    {
+        String collectionName = this.getCollectionName( embeddingModel );
+        String taskName = this.getClass().getSimpleName() + " - Create Payload Index - " + collectionName;
+
+        this.taskRunner.run(
+                taskName, this.logSummary,
+                () -> this.qdrantClient
+                        .createPayloadIndexAsync(
+                                collectionName,
+                                QdrantService.DOCUMENT_LOCATORS_PAYLOAD_KEY,
+                                Collections.PayloadSchemaType.Keyword,
+                                null, null, null, null )
+                        .get() );
+    }
+
     Long getSchemaVersion( EmbeddingModel embeddingModel )
     {
         String collectionName = this.getCollectionName( embeddingModel );
@@ -176,7 +243,8 @@ public class QdrantService implements AutoCloseable
                 taskName, this.logSummary,
                 () -> this.qdrantClient.getCollectionInfoAsync( collectionName ).get() );
 
-        JsonWithInt.Value value = collectionInfo.getConfig().getMetadataMap().get( QdrantService.SCHEMA_VERSION_KEY );
+        JsonWithInt.Value value =
+                collectionInfo.getConfig().getMetadataMap().get( QdrantService.SCHEMA_VERSION_METADATA_KEY );
 
         if ( value == null ) return null;
 
@@ -198,7 +266,7 @@ public class QdrantService implements AutoCloseable
         Collections.UpdateCollection updateCollection = Collections.UpdateCollection
                 .newBuilder()
                 .setCollectionName( collectionName )
-                .putMetadata( QdrantService.SCHEMA_VERSION_KEY, value )
+                .putMetadata( QdrantService.SCHEMA_VERSION_METADATA_KEY, value )
                 .build();
 
         this.taskRunner.run(

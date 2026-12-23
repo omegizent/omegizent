@@ -28,11 +28,15 @@ import org.omegizent.embedding.EmbeddingVector;
 import org.omegizent.embedding.ImmutableDoubleArray;
 
 import com.google.common.util.concurrent.ListenableFuture;
+import io.qdrant.client.ConditionFactory;
+import io.qdrant.client.PointIdFactory;
 import io.qdrant.client.QdrantClient;
+import io.qdrant.client.QueryFactory;
 import io.qdrant.client.ValueFactory;
 import io.qdrant.client.VectorsFactory;
 import io.qdrant.client.grpc.Collections;
 import io.qdrant.client.grpc.Common;
+import io.qdrant.client.grpc.JsonWithInt;
 import io.qdrant.client.grpc.Points;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -43,15 +47,15 @@ import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.util.LinkedList;
 import java.util.List;
+import java.util.Map;
 
-import static io.qdrant.client.PointIdFactory.id;
-import static io.qdrant.client.QueryFactory.nearest;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrowsExactly;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -118,20 +122,116 @@ class QdrantServiceTest
     @Test
     void testUpsert_nullEmbeddingVector()
     {
+        String testName = "testUpsert_nullEmbeddingVector";
+        List< String > documentLocatorList = List.of( testName );
+
         try ( QdrantService qdrantService = this.createQdrantService( false ))
         {
             IllegalArgumentException exception = assertThrowsExactly(
-                    IllegalArgumentException.class, () -> qdrantService.upsert( null ));
+                    IllegalArgumentException.class,
+                    () -> qdrantService.upsert( null, documentLocatorList ));
 
             assertEquals( "Embedding vector must not be null.", exception.getMessage() );
         }
     }
 
     @Test
-    void testUpsert_success()
+    void testUpsert_nullDocumentLocatorList()
     {
         long id = 1_100;
+
+        when( this.mockEmbeddingModel.getVectorLength() ).thenReturn( 10 );
+
+        ImmutableDoubleArray vector = TestSupport.getVector( id, this.mockEmbeddingModel );
+        EmbeddingVector embeddingVector = new EmbeddingVector( id, this.mockEmbeddingModel, vector );
+
+        try ( QdrantService qdrantService = this.createQdrantService( false ))
+        {
+            IllegalArgumentException exception = assertThrowsExactly(
+                    IllegalArgumentException.class,
+                    () -> qdrantService.upsert( embeddingVector, null ));
+
+            assertEquals( "Document locator list must not be null.", exception.getMessage() );
+        }
+    }
+
+    @Test
+    void testUpsert_emptyDocumentLocatorList()
+    {
+        long id = 1_200;
+        List< String > documentLocatorList = List.of();
+
+        when( this.mockEmbeddingModel.getVectorLength() ).thenReturn( 10 );
+
+        ImmutableDoubleArray vector = TestSupport.getVector( id, this.mockEmbeddingModel );
+        EmbeddingVector embeddingVector = new EmbeddingVector( id, this.mockEmbeddingModel, vector );
+
+        try ( QdrantService qdrantService = this.createQdrantService( false ))
+        {
+            IllegalArgumentException exception = assertThrowsExactly(
+                    IllegalArgumentException.class,
+                    () -> qdrantService.upsert( embeddingVector, documentLocatorList ));
+
+            assertEquals( "Document locator list must not be empty.", exception.getMessage() );
+        }
+    }
+
+    @Test
+    void testUpsert_documentLocatorList_nullDocumentLocator()
+    {
+        long id = 1_300;
+        String testName = "testUpsert_documentLocatorList_nullDocumentLocator";
+        List< String > documentLocatorList = new LinkedList<>();
+        documentLocatorList.add( testName + "_1" );
+        documentLocatorList.add( null );
+        documentLocatorList.add( testName + "_3" );
+
+        when( this.mockEmbeddingModel.getVectorLength() ).thenReturn( 10 );
+
+        ImmutableDoubleArray vector = TestSupport.getVector( id, this.mockEmbeddingModel );
+        EmbeddingVector embeddingVector = new EmbeddingVector( id, this.mockEmbeddingModel, vector );
+
+        try ( QdrantService qdrantService = this.createQdrantService( false ))
+        {
+            IllegalArgumentException exception = assertThrowsExactly(
+                    IllegalArgumentException.class,
+                    () -> qdrantService.upsert( embeddingVector, documentLocatorList ));
+
+            assertEquals( "Document locator list must not contain a null document locator.", exception.getMessage() );
+        }
+    }
+
+    @Test
+    void testUpsert_documentLocatorList_emptyDocumentLocator()
+    {
+        long id = 1_400;
+        String testName = "testUpsert_documentLocatorList_emptyDocumentLocator";
+        List< String > documentLocatorList = new LinkedList<>();
+        documentLocatorList.add( testName + "_1" );
+        documentLocatorList.add( "" );
+        documentLocatorList.add( testName + "_3" );
+
+        when( this.mockEmbeddingModel.getVectorLength() ).thenReturn( 10 );
+
+        ImmutableDoubleArray vector = TestSupport.getVector( id, this.mockEmbeddingModel );
+        EmbeddingVector embeddingVector = new EmbeddingVector( id, this.mockEmbeddingModel, vector );
+
+        try ( QdrantService qdrantService = this.createQdrantService( false ))
+        {
+            IllegalArgumentException exception = assertThrowsExactly(
+                    IllegalArgumentException.class,
+                    () -> qdrantService.upsert( embeddingVector, documentLocatorList ));
+
+            assertEquals( "Document locator list must not contain an empty document locator.", exception.getMessage() );
+        }
+    }
+
+    @Test
+    void testUpsert_success()
+    {
+        long id = 1_500;
         String testName = "testUpsert_success";
+        List< String > documentLocatorList = List.of( testName );
 
         when( this.mockEmbeddingModel.getVectorLength() ).thenReturn( 10 );
         when( this.mockEmbeddingModel.getName() ).thenReturn( testName );
@@ -139,9 +239,13 @@ class QdrantServiceTest
         ImmutableDoubleArray vector = TestSupport.getVector( id, this.mockEmbeddingModel );
         EmbeddingVector embeddingVector = new EmbeddingVector( id, this.mockEmbeddingModel, vector );
 
+        JsonWithInt.Value documentLocators =
+                ValueFactory.list( documentLocatorList.stream().map( ValueFactory::value ).toList() );
+
         Points.PointStruct point = Points.PointStruct.newBuilder()
-                .setId( id( id ))
+                .setId( PointIdFactory.id( id ))
                 .setVectors( VectorsFactory.vectors( vector.toFloatArray() ))
+                .putAllPayload( Map.of( "document_locators", documentLocators ))
                 .build();
 
         when( this.mockQdrantClient.upsertAsync( this.getCollectionName(), List.of( point )))
@@ -149,14 +253,14 @@ class QdrantServiceTest
 
         try ( QdrantService qdrantService = this.createQdrantService( true ))
         {
-            qdrantService.upsert( embeddingVector );
+            qdrantService.upsert( embeddingVector, documentLocatorList );
         }
 
         InOrder inOrder = inOrder( this.mockConsoleLogger );
 
         String prefix = String.format( "QdrantService - Upsert - %s, ", this.getCollectionName() );
 
-        inOrder.verify( this.mockConsoleLogger ).println( prefix + "Starting, Point ID: 1,100" );
+        inOrder.verify( this.mockConsoleLogger ).println( prefix + "Starting, Point ID: 1,500" );
         inOrder.verify( this.mockConsoleLogger ).println( prefix + "Complete, Duration: 0 ms" );
 
         inOrder.verifyNoMoreInteractions();
@@ -166,19 +270,62 @@ class QdrantServiceTest
     @Test
     void testSearch_nullEmbeddingVector()
     {
+        String testName = "testSearch_nullEmbeddingVector";
+
         try ( QdrantService qdrantService = this.createQdrantService( false ))
         {
             IllegalArgumentException exception = assertThrowsExactly(
-                    IllegalArgumentException.class, () -> qdrantService.search( null ));
+                    IllegalArgumentException.class,
+                    () -> qdrantService.search( null, testName ));
 
             assertEquals( "Embedding vector must not be null.", exception.getMessage() );
         }
     }
 
     @Test
+    void testSearch_nullDocumentLocator()
+    {
+        long id = 1_600;
+
+        when( this.mockEmbeddingModel.getVectorLength() ).thenReturn( 10 );
+
+        ImmutableDoubleArray vector = TestSupport.getVector( id, this.mockEmbeddingModel );
+        EmbeddingVector embeddingVector = new EmbeddingVector( id, this.mockEmbeddingModel, vector );
+
+        try ( QdrantService qdrantService = this.createQdrantService( false ))
+        {
+            IllegalArgumentException exception = assertThrowsExactly(
+                    IllegalArgumentException.class,
+                    () -> qdrantService.search( embeddingVector, null ));
+
+            assertEquals( "Document locator must not be null.", exception.getMessage() );
+        }
+    }
+
+    @Test
+    void testSearch_emptyDocumentLocator()
+    {
+        long id = 1_700;
+
+        when( this.mockEmbeddingModel.getVectorLength() ).thenReturn( 10 );
+
+        ImmutableDoubleArray vector = TestSupport.getVector( id, this.mockEmbeddingModel );
+        EmbeddingVector embeddingVector = new EmbeddingVector( id, this.mockEmbeddingModel, vector );
+
+        try ( QdrantService qdrantService = this.createQdrantService( false ))
+        {
+            IllegalArgumentException exception = assertThrowsExactly(
+                    IllegalArgumentException.class,
+                    () -> qdrantService.search( embeddingVector, "" ));
+
+            assertEquals( "Document locator must not be empty.", exception.getMessage() );
+        }
+    }
+
+    @Test
     void testSearch_success() throws Exception
     {
-        long id = 1_200;
+        long id = 1_800;
         String testName = "testSearch_success";
 
         when( this.mockEmbeddingModel.getVectorLength() ).thenReturn( 10 );
@@ -200,9 +347,15 @@ class QdrantServiceTest
         expectedResults.add( new SearchResult( resultId2, resultScore2 ));
         expectedResults.add( new SearchResult( resultId3, resultScore3 ));
 
+        Common.Filter filter = Common.Filter
+                .newBuilder()
+                .addMust( ConditionFactory.matchKeyword( "document_locators", testName ))
+                .build();
+
         Points.QueryPoints query = Points.QueryPoints.newBuilder()
                 .setCollectionName( this.getCollectionName() )
-                .setQuery( nearest( vector.toFloatArray() ))
+                .setQuery( QueryFactory.nearest( vector.toFloatArray() ))
+                .setFilter( filter )
                 .build();
 
         List< Points.ScoredPoint > scoredPoints = new LinkedList<>();
@@ -215,7 +368,7 @@ class QdrantServiceTest
 
         try ( QdrantService qdrantService = this.createQdrantService( false ))
         {
-            List< SearchResult > actualResults = qdrantService.search( embeddingVector );
+            List< SearchResult > actualResults = qdrantService.search( embeddingVector, testName );
             assertThat( actualResults ).as( "Search Results" ).containsExactlyElementsOf( expectedResults );
         }
     }
@@ -271,12 +424,7 @@ class QdrantServiceTest
         when( this.mockEmbeddingModel.getVectorLength() ).thenReturn( vectorLength );
         when( this.mockEmbeddingModel.getName() ).thenReturn( testName );
 
-        Collections.VectorParams vectorParams = Collections.VectorParams.newBuilder()
-                .setDistance( Collections.Distance.Cosine )
-                .setSize( vectorLength )
-                .build();
-
-        when( this.mockQdrantClient.createCollectionAsync( this.getCollectionName(), vectorParams ))
+        when( this.mockQdrantClient.createCollectionAsync( any( Collections.CreateCollection.class )))
                 .thenReturn( this.mockCollectionResponseListenableFuture );
 
         try ( QdrantService qdrantService = this.createQdrantService( false ))
@@ -340,6 +488,39 @@ class QdrantServiceTest
         try ( QdrantService qdrantService = this.createQdrantService( false ))
         {
             qdrantService.clearCollection( this.mockEmbeddingModel );
+            verify( this.mockUpdateResultListenableFuture ).get();
+        }
+    }
+
+    @Test
+    void testCreatePayloadIndex_nullEmbeddingModel()
+    {
+        try ( QdrantService qdrantService = this.createQdrantService( false ))
+        {
+            IllegalArgumentException exception = assertThrowsExactly(
+                    IllegalArgumentException.class,
+                    () -> qdrantService.createPayloadIndex( null ));
+
+            assertEquals( "Embedding model must not be null.", exception.getMessage() );
+        }
+    }
+
+    @Test
+    void testCreatePayloadIndex_success() throws Exception
+    {
+        String testName = "testCreatePayloadIndex_success";
+        when( this.mockEmbeddingModel.getName() ).thenReturn( testName );
+
+        when( this.mockQdrantClient.createPayloadIndexAsync(
+                        this.getCollectionName(),
+                        "document_locators",
+                        Collections.PayloadSchemaType.Keyword,
+                        null, null, null, null ))
+                .thenReturn( this.mockUpdateResultListenableFuture );
+
+        try ( QdrantService qdrantService = this.createQdrantService( false ))
+        {
+            qdrantService.createPayloadIndex( this.mockEmbeddingModel );
             verify( this.mockUpdateResultListenableFuture ).get();
         }
     }

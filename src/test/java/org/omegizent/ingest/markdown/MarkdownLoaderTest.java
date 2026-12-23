@@ -18,6 +18,7 @@ limitations under the License.
 
 package org.omegizent.ingest.markdown;
 
+import org.omegizent.DocumentLocator;
 import org.omegizent.TestSupport;
 import org.omegizent.embedding.EmbeddingModel;
 import org.omegizent.embedding.EmbeddingService;
@@ -111,8 +112,9 @@ class MarkdownLoaderTest
 
         markdownLoader.load( testPath );
 
-        verify( this.mockQdrantService ).upsert( testEmbeddingVector1 );
-        verify( this.mockQdrantService ).upsert( testEmbeddingVector2 );
-        verify( this.mockQdrantService ).upsert( testEmbeddingVector3 );
+        List< String > documentLocatorList = List.of( DocumentLocator.README );
+        verify( this.mockQdrantService ).upsert( testEmbeddingVector1, documentLocatorList );
+        verify( this.mockQdrantService ).upsert( testEmbeddingVector2, documentLocatorList );
+        verify( this.mockQdrantService ).upsert( testEmbeddingVector3, documentLocatorList );
     }
 }
