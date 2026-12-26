@@ -22,15 +22,19 @@ import org.flywaydb.core.Flyway;
 import org.sqlite.SQLiteDataSource;
 
 import java.io.IOException;
+import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.nio.file.StandardOpenOption;
 import java.sql.Connection;
 import java.sql.SQLException;
+import java.util.List;
 
 public class SQLiteConnectionFactory
 {
     private final Path workDirectory;
+    private final Path gitignoreFile;
     private final Path databaseFile;
 
     public SQLiteConnectionFactory()
@@ -41,13 +45,24 @@ public class SQLiteConnectionFactory
     public SQLiteConnectionFactory( Path workDirectory )
     {
         this.workDirectory = workDirectory;
-        this.databaseFile = Paths.get( "omegizent.db" );
+        this.gitignoreFile = Paths.get( ".gitignore" );
+        this.databaseFile  = Paths.get( "omegizent.db" );
     }
 
     public Connection create()
     {
         try { Files.createDirectories( this.workDirectory ); }
         catch ( IOException e ) { throw new RuntimeException( "Failed to create work directory.", e ); }
+
+        try
+        {
+            Files.write(
+                    this.workDirectory.resolve( this.gitignoreFile ),
+                    List.of( "# created by Omegizent automatically", "*" ),
+                    StandardOpenOption.CREATE_NEW );
+        }
+        catch ( FileAlreadyExistsException _ ) { /* preserve existing .gitignore file */ }
+        catch ( IOException e ) { throw new RuntimeException( "Failed to create .gitignore for work directory.", e ); }
 
         Path databasePath = this.workDirectory.resolve( this.databaseFile );
         String databaseUrl = "jdbc:sqlite:" + databasePath;
