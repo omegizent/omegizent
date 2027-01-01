@@ -404,14 +404,14 @@ files = [
 
 [[package]]
 name = "langchain-core"
-version = "1.9.6"
+version = "1.9.8"
 description = "Building applications with LLMs through composability"
 optional = false
 python-versions = "<4.0.0,>=3.11.0"
 groups = ["main"]
 files = [
-    {file = "langchain_core-1.9.6-py3-none-any.whl", hash = "sha256:d9ea6c5c1740cebb045b0f9d7bf05108d751ffcc97864ace27de62507048d275"},
-    {file = "langchain_core-1.9.6.tar.gz", hash = "sha256:da9ae579615a3b4fc03f98d8df7be08d5889efad06a08eb9fc96ab2020fb62ec"},
+    {file = "langchain_core-1.9.8-py3-none-any.whl", hash = "sha256:3185da87973748b3218a18e6c15333112f21c9d862bb0597c5d9ff6bc8e6997f"},
+    {file = "langchain_core-1.9.8.tar.gz", hash = "sha256:2dbc5bd7a895a6d701fe2f8e000dc7c11427d92d33c59df7e1475389ea7a0867"},
 ]
 
 [package.dependencies]
